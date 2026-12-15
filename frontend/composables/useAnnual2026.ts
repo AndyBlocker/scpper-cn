@@ -38,7 +38,7 @@ export interface A26Site {
     hours: number[]
     critique: { rate: number; waitH: number; unanswered: number }
   }
-  contests: { tag: string; entries: number; authors: number; first: string; last: string; median: number }[]
+  contests: { tag: string; name?: string; entries: number; authors: number; first: string; last: string; median: number | null }[]
   contestStrata: { veteran: Pair; debut: Pair }
   firstWorks: {
     debutRate: number; debutCi: Pair; debutN: number; otherRate: number; otherCi: Pair; otherN: number
@@ -69,6 +69,7 @@ export interface A26User {
     n: number; up: number; down: number; days: number
     orig?: number; transl?: number
     cats?: [string, number][]
+    catsTotal?: number
     eras?: [string, number][]
     oldShare?: number; siteOldMedian?: number
     oldest?: { title: string; year: number; wid: number }

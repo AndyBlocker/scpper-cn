@@ -1,6 +1,6 @@
 <template>
   <form class="a26-pick" role="search" @submit.prevent="submitTop">
-    <label class="a26-pick-label" for="a26-user-input">查看某位用户的 2026</label>
+    <label class="a26-pick-label" for="a26-user-input">查个人数据</label>
     <div class="a26-pick-row">
       <div class="a26-pick-field">
         <input
@@ -9,7 +9,7 @@
           type="text"
           autocomplete="off"
           spellcheck="false"
-          placeholder="输入 Wikidot 用户名"
+          placeholder="Wikidot 用户名"
           role="combobox"
           aria-autocomplete="list"
           :aria-expanded="open"
@@ -36,7 +36,7 @@
           </li>
         </ul>
       </div>
-      <button type="submit" class="a26-btn" :disabled="busy || !query.trim()">{{ busy ? '查找中…' : '生成' }}</button>
+      <button type="submit" class="a26-btn" :disabled="busy || !query.trim()">{{ busy ? '查找中…' : '查看' }}</button>
       <button v-if="myWid" type="button" class="a26-btn ghost" :disabled="busy" @click="emit('pick', { wikidotId: myWid, displayName: '' })">看我的</button>
     </div>
     <p v-if="message" class="a26-pick-msg" role="status">{{ message }}</p>
@@ -103,13 +103,13 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 
 <style scoped>
 .a26-pick { display: grid; gap: 8px; max-width: 560px; }
-.a26-pick-label { font-family: var(--a26-mono); font-size: 12px; letter-spacing: .06em; color: var(--a26-mute); }
+.a26-pick-label { font-size: 13px; color: var(--a26-ink2); }
 .a26-pick-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .a26-pick-field { position: relative; flex: 1 1 220px; min-width: 0; }
-input { width: 100%; height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--a26-ink2); background: var(--a26-sheet); color: var(--a26-ink); font: inherit; font-size: 16px; }
-input:focus-visible { outline: 2px solid var(--a26-data); outline-offset: 1px; }
-.a26-pick-list { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--a26-sheet); border: 1px solid var(--a26-rule); border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.14); }
+input { width: 100%; height: 46px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--a26-rule); background: var(--a26-card); color: var(--a26-ink); font: inherit; font-size: 16px; }
+input:focus-visible { outline: 2px solid var(--a26-bar); outline-offset: 1px; }
+.a26-pick-list { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--a26-card); border: 1px solid var(--a26-rule); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.14); }
 .a26-pick-list li { padding: 8px 10px; border-radius: 3px; cursor: pointer; font-size: 14px; color: var(--a26-ink); }
-.a26-pick-list li.hi { background: var(--a26-h1); }
-.a26-pick-msg { margin: 0; font-size: 13px; color: var(--a26-stamp); }
+.a26-pick-list li.hi { background: var(--a26-h0); }
+.a26-pick-msg { margin: 0; font-size: 13px; color: var(--a26-accent); }
 </style>
