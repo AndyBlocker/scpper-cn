@@ -10,7 +10,7 @@
             :key="c.idx"
             type="button"
             class="a26-cal-cell"
-            :class="[`l${c.level}`, { note: c.note, future: c.future, sel: c.idx === selected }]"
+            :class="[`l${c.level}`, { note: c.note, future: c.future, sel: c.idx === (selected ?? defaultDay) }]"
             :aria-label="cellLabel(c)"
             @mouseenter="selected = c.idx"
             @focus="selected = c.idx"
@@ -50,7 +50,8 @@ const props = withDefaults(defineProps<{
   hint?: string
   totalDays?: number
   compact?: boolean
-}>(), { compact: false, notes: () => ({}), unit: '票', active: true, hint: '悬停或点击任一日期查看数值', totalDays: 365 })
+  defaultDay?: number | null
+}>(), { compact: false, defaultDay: null, notes: () => ({}), unit: '票', active: true, hint: '悬停或点击任一日期查看数值', totalDays: 365 })
 
 const selected = ref<number | null>(null)
 
@@ -90,9 +91,11 @@ const months = computed(() => {
   return out
 })
 
+// 未选中时默认展示 defaultDay（如全年最多的一天），图表自己给出重点
 const sel = computed(() => {
-  if (selected.value == null) return null
-  for (const m of months.value) for (const c of m.cells) if (c.idx === selected.value) return c
+  const want = selected.value ?? props.defaultDay
+  if (want == null) return null
+  for (const m of months.value) for (const c of m.cells) if (c.idx === want) return c
   return null
 })
 const hasNotes = computed(() => Object.keys(props.notes).length > 0)

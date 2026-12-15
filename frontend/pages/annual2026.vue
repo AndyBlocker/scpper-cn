@@ -58,12 +58,12 @@
             <figure class="a26-cover-art">
               <div class="a26-cover-mosaic">
                 <ClientOnly>
-                  <Annual2026Mosaic :codes="site.mosaic" :colors="catColorList" :label="`2026 年发布、目前在站的 ${liveTotal} 篇作品，按月份堆叠`" />
+                  <Annual2026Mosaic :codes="site.mosaic" :colors="catColorList" :label="`2026 年发布、目前在站的 ${liveTotal} 篇作品：每月一列，轴线上方原创、下方翻译`" />
                 </ClientOnly>
               </div>
               <figcaption>
                 <span v-for="c in site.composition" :key="c.cat" class="chip"><i :style="{ background: CAT_COLORS[c.cat] }" />{{ c.label }}</span>
-                <span class="hint">每格一篇，按发布月份堆叠；浅色为翻译</span>
+                <span class="hint">■ 1 格 = 1 篇</span>
               </figcaption>
             </figure>
           </div>
@@ -94,11 +94,11 @@
             <div class="a26-wrap a26-stack">
               <div class="a26-anchor">
                 <h2 class="a26-title">每日活动</h2>
-                <p class="a26-sub">最长连续 {{ me.streak }} 天<template v-if="me.peak"> · {{ dayLabel(site.calendar.start, me.peak.day) }}最多，{{ me.peak.n }} 次</template></p>
+                <p class="a26-sub">最长连续 {{ me.streak }} 天</p>
               </div>
               <div class="a26-flow">
                 <div class="a26-card" style="--d: 1; --i: 0">
-                  <Annual2026Calendar :start="site.calendar.start" :values="meCal" unit="次" :active="isOn('me-calendar')" />
+                  <Annual2026Calendar :start="site.calendar.start" :values="meCal" unit="次" :default-day="me.peak ? me.peak.day : null" :active="isOn('me-calendar')" />
                 </div>
               </div>
             </div>
@@ -171,13 +171,12 @@
             <div class="a26-anchor">
               <p class="a26-kicker">全站</p>
               <h2 class="a26-title">全站数据</h2>
-              <p class="a26-sub">1 月 1 日 – 12 月 14 日，和 2025 年同期比</p>
-            </div>
+              </div>
             <ul class="a26-flow a26-numgrid">
               <li v-for="(t, i) in totals" :key="t.k" :style="{ '--d': 0.7 + (i % 4) * 0.22, '--i': i }">
                 <span class="k">{{ t.k }}</span>
                 <b>{{ fmtInt(t.v[1]) }}</b>
-                <span class="chg" :class="{ up: t.v[1] >= t.v[0] }">{{ fmtGrowth(t.v[0], t.v[1]) }}</span>
+                <span class="chg" :class="{ up: t.v[1] >= t.v[0] }">比去年 {{ fmtGrowth(t.v[0], t.v[1]) }}</span>
               </li>
             </ul>
           </div>
@@ -188,18 +187,10 @@
           <div class="a26-wrap a26-stack">
             <div class="a26-anchor">
               <h2 class="a26-title">作品构成</h2>
-              <p class="a26-sub">2026 年发布、目前在站 {{ fmtInt(liveTotal) }} 篇 · 宽度是篇数，上为原创、下为翻译</p>
             </div>
             <div class="a26-flow">
-              <div class="a26-mekko" role="img" :aria-label="mekkoAria" style="--d: 1; --i: 0">
-                <div v-for="(c, i) in site.composition" :key="c.cat" class="col" :style="{ flexGrow: c.orig + c.transl, '--c': CAT_COLORS[c.cat], '--i': i }">
-                  <div class="head">
-                    <span class="name">{{ SHORT[c.cat] || c.label }}</span>
-                    <span class="pct">{{ fmtPct((c.orig + c.transl) / liveTotal, 0) }}</span>
-                  </div>
-                  <div class="blk orig" :style="{ flexGrow: c.orig }"><b v-if="c.orig >= 60">{{ fmtInt(c.orig) }}</b></div>
-                  <div class="blk transl" :style="{ flexGrow: c.transl }"><b v-if="c.transl >= 60">{{ fmtInt(c.transl) }}</b></div>
-                </div>
+              <div class="a26-card a26-plain" style="--d: 1; --i: 0">
+                <Annual2026Butterfly :items="compositionItems" :active="!jsReady || isOn('composition')" />
               </div>
             </div>
           </div>
@@ -231,14 +222,8 @@
             </div>
             <div class="a26-flow a26-catcards">
               <div class="a26-card" style="--d: .7; --i: 0">
-                <p class="a26-card-h row"><span>每月发布</span><span class="a26-legend"><span><i class="solid" />原创</span><span><i class="soft" />翻译</span></span></p>
-                <div class="a26-months">
-                  <span v-for="(mm, k) in cs.data.monthly" :key="k" class="mcol" :title="`${k + 1} 月：原创 ${mm[0]}，翻译 ${mm[1]}`" :style="{ '--i': k }">
-                    <i class="a26-rise soft" :style="{ height: `${(mm[1] / monthMax(cs.data)) * 100}%` }" />
-                    <i class="a26-rise solid" :style="{ height: `${(mm[0] / monthMax(cs.data)) * 100}%` }" />
-                    <em>{{ k + 1 }}</em>
-                  </span>
-                </div>
+                <p class="a26-card-h">每月发布</p>
+                <Annual2026Butterfly :items="monthItems(cs.data)" :show-numbers="false" compact :active="!jsReady || isOn(cs.id)" />
               </div>
               <div class="a26-card wide" style="--d: 1.1; --i: 1">
                 <p class="a26-card-h">最高分</p>
@@ -290,7 +275,6 @@
           <div class="a26-wrap a26-stack">
             <div class="a26-anchor">
               <h2 class="a26-title">年度高分</h2>
-              <p class="a26-sub">2026 年发布的作品，按当前评分</p>
             </div>
             <div class="a26-flow a26-duo">
               <div v-for="(list, k) in topLists" :key="list.label" class="a26-card" :style="{ '--d': 0.8 + k * 0.45, '--i': k }">
@@ -323,19 +307,19 @@
             </div>
             <div class="a26-flow">
               <div class="a26-card" style="--d: .8; --i: 0">
-                <p class="a26-card-h row"><span>各语种发布数</span><span class="a26-legend"><span><i class="dim" />2025</span><span><i class="solid" />2026</span></span></p>
+                <p class="a26-card-h">各语种发布数</p>
                 <div class="a26-pairs">
                   <div v-for="(b, i) in site.translation.branches" :key="b.key" class="row" :style="{ '--i': i }">
                     <span class="lab">{{ b.label }}</span>
                     <span class="bars">
-                      <span class="track"><i class="a26-grow dim" :style="{ width: `${(b.y2025 / transMax) * 100}%` }" /><em>{{ fmtInt(b.y2025) }}</em></span>
-                      <span class="track"><i class="a26-grow solid" :style="{ width: `${(b.y2026 / transMax) * 100}%` }" /><em>{{ fmtInt(b.y2026) }}</em></span>
+                      <span class="track"><i class="a26-grow dim" :style="{ width: `${(b.y2025 / transMax) * 100}%` }" /><em>{{ fmtInt(b.y2025) }}<small v-if="i === 0"> · 2025</small></em></span>
+                      <span class="track"><i class="a26-grow solid" :style="{ width: `${(b.y2026 / transMax) * 100}%` }" /><em>{{ fmtInt(b.y2026) }}<small v-if="i === 0"> · 2026</small></em></span>
                     </span>
                   </div>
                 </div>
               </div>
               <div class="a26-card a26-vs" style="--d: 1.35; --i: 1">
-                <p class="a26-card-h">发布 30 天内的票数（中位数）</p>
+                <p class="a26-card-h">发布后 30 天的票数（中位数）</p>
                 <div class="pair">
                   <span><b>{{ fmtInt(site.exposure.original.median) }}</b>原创</span>
                   <span><b class="hue">{{ fmtInt(site.exposure.translation.median) }}</b>翻译</span>
@@ -350,11 +334,10 @@
           <div class="a26-wrap a26-stack">
             <div class="a26-anchor">
               <h2 class="a26-title">每日投票</h2>
-              <p class="a26-sub">{{ dayLabel(site.calendar.start, peakIdx) }}最多，{{ fmtInt(site.calendar.votes[peakIdx]) }} 票</p>
             </div>
             <div class="a26-flow">
               <div class="a26-card" style="--d: 1; --i: 0">
-                <Annual2026Calendar :start="site.calendar.start" :values="site.calendar.votes" :notes="site.calendar.notes" unit="票" :active="isOn('rhythm')" />
+                <Annual2026Calendar :start="site.calendar.start" :values="site.calendar.votes" :notes="site.calendar.notes" unit="票" :default-day="peakIdx" :active="isOn('rhythm')" />
               </div>
             </div>
           </div>
@@ -412,16 +395,28 @@
             <div class="a26-anchor">
               <h2 class="a26-title">新用户</h2>
               <p class="a26-hero">{{ fmtInt(site.newcomers.n) }}</p>
-              <p class="a26-sub">个账号在 2026 年第一次活动</p>
+              <p class="a26-sub">个账号第一次活动</p>
             </div>
             <div class="a26-flow">
-              <dl class="a26-card a26-sheet" style="--d: 1; --i: 0">
-                <div><dt>第一步</dt><dd>投票 <b>{{ fmtInt(site.newcomers.firstType.vote || 0) }}</b>，发帖 <b>{{ fmtInt(site.newcomers.firstType.forum_post || 0) }}</b></dd></div>
-                <div><dt>发过帖</dt><dd><b>{{ fmtInt(site.newcomers.posted) }}</b>（{{ share(site.newcomers.posted) }}）</dd></div>
-                <div><dt>发过作品</dt><dd><b>{{ fmtInt(site.newcomers.wrote) }}</b>（{{ share(site.newcomers.wrote) }}），中位数 {{ site.newcomers.daysToWork }} 天后</dd></div>
-                <div><dt>三个月内回来</dt><dd><b>{{ fmtPct(site.newcomers.returned, 0) }}</b>（去年 {{ fmtPct(site.newcomers.returned2025, 0) }}）</dd></div>
-                <div><dt>第一次署名</dt><dd><b>{{ fmtInt(site.firstWorks.debutAuthors) }}</b> 位作者</dd></div>
-              </dl>
+              <div class="a26-card a26-funnel" style="--d: 1; --i: 0">
+                <div v-for="(f, i) in funnel" :key="f.k" class="frow" :style="{ '--w': `${(f.v / site.newcomers.n) * 100}%`, '--i': i }">
+                  <span class="bar"><i class="a26-grow" /></span>
+                  <span class="lab">{{ f.k }}</span>
+                  <b>{{ fmtInt(f.v) }}</b>
+                  <em>{{ fmtPct(f.v / site.newcomers.n, 0) }}</em>
+                </div>
+                <div class="fsplit">
+                  <p class="a26-card-h">第一次活动</p>
+                  <div class="segs">
+                    <span v-for="(f, i) in firstSteps" :key="f.k" :style="{ flexGrow: f.v, '--i': i }" :class="`s${i}`"><b v-if="f.v / site.newcomers.n >= .12">{{ f.k }} {{ fmtPct(f.v / site.newcomers.n, 0) }}</b></span>
+                  </div>
+                </div>
+                <div class="fret">
+                  <p class="a26-card-h">三个月内又回来</p>
+                  <div class="rrow"><span>2026</span><span class="track"><i class="a26-grow" :style="{ width: `${site.newcomers.returned * 100}%` }" /></span><b>{{ fmtPct(site.newcomers.returned, 0) }}</b></div>
+                  <div class="rrow dim"><span>2025</span><span class="track"><i class="a26-grow" :style="{ width: `${site.newcomers.returned2025 * 100}%` }" /></span><b>{{ fmtPct(site.newcomers.returned2025, 0) }}</b></div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -432,7 +427,7 @@
             <div class="a26-anchor">
               <h2 class="a26-title">讨论区</h2>
               <p class="a26-hero">{{ fmtPct(site.forum.critique.rate, 0) }}</p>
-              <p class="a26-sub">草稿与批判区的新帖一周内有人回复，等待中位数 {{ site.forum.critique.waitH.toFixed(1) }} 小时</p>
+              <p class="a26-sub">草稿与批判区的新帖一周内有人回复</p>
             </div>
             <div class="a26-flow">
               <div class="a26-card" style="--d: .8; --i: 0">
@@ -449,7 +444,8 @@
                 <Annual2026Clock :hours="site.forum.hours" :active="isOn('forum')" center-label="发帖最多" />
                 <div>
                   <p class="a26-card-h">每小时发帖</p>
-                  <p class="a26-mini">{{ forumPeak }} 点最多（{{ fmtInt(site.forum.hours[forumPeak]) }}），{{ forumLow }} 点最少（{{ fmtInt(site.forum.hours[forumLow]) }}）</p>
+                  <p class="a26-clockval"><b>{{ fmtInt(site.forum.hours[forumPeak]) }}</b> 帖 · {{ forumPeak }} 点</p>
+                  <p class="a26-clockval dim"><b>{{ fmtInt(site.forum.hours[forumLow]) }}</b> 帖 · {{ forumLow }} 点</p>
                 </div>
               </div>
             </div>
@@ -564,10 +560,10 @@ useHead({
 })
 
 const FIRST_TYPE_SHORT: Record<string, string> = { vote: '投票', forum_post: '发帖', revision: '编辑', attribution: '署名' }
-const CAT_LABEL_KEY: Record<string, string> = { SCP: 'scp', 故事: 'tale', 'GoI 格式': 'goi', 流浪者: 'wanderers', 艺术: 'art', 文章: 'article' }
+const CAT_LABEL_KEY: Record<string, string> = { SCP: 'scp', 故事: 'tale', 'GoI 格式': 'goi', 被放逐者: 'wanderers', 流浪者: 'wanderers', 艺术: 'art', 文章: 'article' }
 const catKey = (label: string) => CAT_LABEL_KEY[label] || ''
 const catColorList = CAT_ORDER.map(c => CAT_COLORS[c])
-const SHORT: Record<string, string> = { scp: 'SCP', tale: '故事', goi: 'GoI', wanderers: '流浪者', art: '艺术', article: '文章' }
+const SHORT: Record<string, string> = { scp: 'SCP', tale: '故事', goi: 'GoI', wanderers: '被放逐者', art: '艺术', article: '文章' }
 
 const { $bff } = useNuxtApp()
 const { user: authUser } = useAuth()
@@ -593,7 +589,7 @@ const catSlides = computed(() => {
   if (!c) return []
   const one = (k: string, label: string) => ({ id: `cat-${k}`, main: k, label, data: c[k] as A26Category, extra: null as A26Category | null, extraKey: '' })
   return [
-    one('scp', 'SCP'), one('tale', '故事'), one('goi', 'GoI 格式'), one('wanderers', '流浪者之图书馆'),
+    one('scp', 'SCP'), one('tale', '故事'), one('goi', 'GoI 格式'), one('wanderers', '被放逐者的图书馆'),
     { id: 'cat-art', main: 'art', label: '艺术作品', data: c.art as A26Category, extra: c.article as A26Category, extraKey: 'article' }
   ]
 })
@@ -601,6 +597,21 @@ const topLists = computed(() => site.value ? [
   { label: '原创', works: site.value.topWorks.original },
   { label: '翻译', works: site.value.topWorks.translation }
 ] : [])
+const compositionItems = computed(() => (site.value?.composition || []).map(c => ({
+  label: SHORT[c.cat] || c.label, sub: fmtPct((c.orig + c.transl) / (liveTotal.value || 1), 0), up: c.orig, down: c.transl, color: CAT_COLORS[c.cat]
+})))
+const monthItems = (d: A26Category) => d.monthly.map((m, k) => ({ label: String(k + 1), up: m[0], down: m[1] }))
+const funnel = computed(() => [
+  { k: '新用户', v: site.value!.newcomers.n },
+  { k: '发过帖', v: site.value!.newcomers.posted },
+  { k: '发过作品', v: site.value!.newcomers.wrote }
+])
+const firstSteps = computed(() => {
+  const t = site.value!.newcomers.firstType
+  const vote = t.vote || 0
+  const post = t.forum_post || 0
+  return [{ k: '投票', v: vote }, { k: '发帖', v: post }, { k: '其他', v: Math.max(0, site.value!.newcomers.n - vote - post) }]
+})
 const monthMax = (d: A26Category) => Math.max(1, ...d.monthly.map(m => Math.max(m[0], m[1])))
 const objMax = (d: A26Category) => Math.max(1, ...(d.objectClass || []).map(o => o[1]))
 const mekkoAria = computed(() => (site.value?.composition || []).map(c => `${c.label} 原创 ${c.orig} 翻译 ${c.transl}`).join('，'))
@@ -883,9 +894,9 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 }
 @supports (animation-timeline: view()) {
   .a26-slide { view-timeline: --a26-slide block; }
-  .a26-anchor, .a26-flow > *, .a26-band-text, .a26-mekko { animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --a26-slide; animation-range: cover 0% cover 100%; }
+  .a26-anchor, .a26-flow > *, .a26-band-text { animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --a26-slide; animation-range: cover 0% cover 100%; }
   .a26-anchor, .a26-band-text { animation-name: a26-anchor; }
-  .a26-flow > *, .a26-mekko { animation-name: a26-flow; }
+  .a26-flow > * { animation-name: a26-flow; }
   .a26-cover .a26-anchor { animation-name: none; }
 }
 @supports not (animation-timeline: view()) {
@@ -909,8 +920,6 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-js .a26-slide:not(.on) .a26-seg-part { transform: scaleX(0); }
 .a26-numgrid > li > b { transition: opacity .6s ease, transform .8s var(--a26-ease); transition-delay: calc(var(--i, 0) * 60ms + 100ms); }
 .a26-js .a26-slide:not(.on) .a26-numgrid > li > b { opacity: 0; transform: translateY(18px); }
-.a26-mekko .col { transform-origin: bottom center; transition: transform .8s var(--a26-ease); transition-delay: calc(var(--i, 0) * 80ms + 100ms); }
-.a26-js .a26-slide:not(.on) .a26-mekko .col { transform: scaleY(.04); }
 .a26-band { transform-origin: left center; transition: transform .9s var(--a26-ease); }
 .a26-js .a26-slide:not(.on) .a26-band { transform: scaleX(.2); }
 .a26-catname { transition: opacity .6s ease, transform .9s var(--a26-ease); transition-delay: .15s; }
@@ -957,18 +966,8 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-numgrid .chg.up { background: color-mix(in oklab, var(--hue) 18%, transparent); color: var(--hue); }
 @media (max-width: 760px) { .a26-numgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .a26-numgrid > li:nth-child(n) { border-right: 0; padding-left: 0; } .a26-numgrid > li:nth-child(odd) { border-right: 1px solid var(--a26-rule); } .a26-numgrid > li:nth-child(even) { padding-left: 16px; } }
 
-/* 作品构成（变宽堆叠图） */
-.a26-mekko { display: flex; gap: 4px; height: min(58vh, 520px); align-items: stretch; }
-.a26-mekko .col { flex-basis: 0; min-width: 34px; display: flex; flex-direction: column; gap: 3px; }
-.a26-mekko .head { flex: none; display: grid; gap: 2px; padding: 0 2px 8px; min-height: 52px; align-content: end; }
-.a26-mekko .name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.a26-mekko .pct { font-size: 22px; font-weight: 850; color: var(--c); font-variant-numeric: tabular-nums; }
-.a26-mekko .blk { flex-basis: 0; min-height: 6px; border-radius: 8px; display: flex; align-items: flex-start; padding: 10px; }
-.a26-mekko .blk.orig { background: var(--c); }
-.a26-mekko .blk.transl { background: color-mix(in oklab, var(--c) 38%, var(--bg)); }
-.a26-mekko .blk b { font-size: 14px; font-weight: 750; color: #0e0f13; font-variant-numeric: tabular-nums; }
-.a26-mekko .blk.transl b { color: var(--a26-ink); }
-@media (max-width: 760px) { .a26-mekko { height: 52vh; } .a26-mekko .name { font-size: 12px; } .a26-mekko .pct { font-size: 16px; } .a26-mekko .blk { padding: 6px; } .a26-mekko .blk b { font-size: 11px; } }
+/* 作品构成 */
+.a26-card.a26-plain { padding: 22px 24px 18px; }
 
 /* 类别页 */
 .a26-catslide { --band: clamp(300px, 34vw, 520px); padding-left: 0; }
@@ -991,14 +990,6 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
   .a26-catcards { grid-template-columns: minmax(0, 1fr); }
   .a26-catcards .wide { grid-row: auto; }
 }
-.a26-months { display: flex; align-items: flex-end; gap: 4px; height: 130px; }
-.a26-months .mcol { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
-.a26-months .mcol i { position: absolute; bottom: 18px; width: 72%; max-width: 18px; border-radius: 4px 4px 1px 1px; }
-.a26-months .mcol i.soft { left: 50%; translate: -15% 0; background: color-mix(in oklab, var(--hue) 40%, var(--bg)); }
-.a26-months .mcol i.solid { left: 50%; translate: -85% 0; background: var(--hue); }
-.a26-months .mcol em { font-style: normal; font-size: 10.5px; color: var(--a26-mute); font-family: var(--a26-mono); }
-.a26-months { padding-bottom: 0; }
-.a26-months .mcol i { max-height: calc(100% - 18px); }
 
 /* 列表 */
 .a26-rank { list-style: none; margin: 0; padding: 0; display: grid; counter-reset: a26; }
@@ -1057,7 +1048,8 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-pairs .bars { display: grid; gap: 3px; }
 .a26-pairs .track { display: flex; align-items: center; gap: 8px; height: 10px; }
 .a26-pairs .track i { display: block; height: 100%; min-width: 3px; border-radius: 999px; }
-.a26-pairs .track em { font-style: normal; font-size: 12px; color: var(--a26-ink2); font-variant-numeric: tabular-nums; }
+.a26-pairs .track em { font-style: normal; font-size: 12px; color: var(--a26-ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.a26-pairs .track em small { font-size: 11px; color: var(--a26-mute); }
 .a26 i.dim { background: var(--a26-dim); }
 .a26 i.solid { background: var(--hue); }
 .a26 i.soft { background: color-mix(in oklab, var(--hue) 40%, var(--bg)); }
@@ -1093,7 +1085,31 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-seg-part.s0, .a26-seg-part.s1 { color: #0e0f13; }
 .a26-legend i.s0, .a26-legend i.s1, .a26-legend i.s2, .a26-legend i.s3, .a26-legend i.s4 { background: var(--c); }
 
+/* 新用户漏斗 */
+.a26-funnel { display: grid; gap: 12px; }
+.a26-funnel .frow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "bar bar bar" "lab b em"; gap: 4px 10px; align-items: baseline; }
+.a26-funnel .bar { grid-area: bar; height: 26px; border-radius: 8px; background: var(--a26-h0); overflow: hidden; }
+.a26-funnel .bar i { display: block; height: 100%; width: var(--w); min-width: 4px; background: var(--hue); border-radius: 8px; }
+.a26-funnel .frow:nth-child(2) .bar i { background: var(--a26-h4); } .a26-funnel .frow:nth-child(3) .bar i { background: var(--a26-h3); }
+.a26-funnel .lab { grid-area: lab; font-size: 13.5px; color: var(--a26-ink2); }
+.a26-funnel .frow b { grid-area: b; font-size: 20px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.a26-funnel .frow em { grid-area: em; font-style: normal; font-size: 13px; color: var(--hue); font-weight: 700; min-width: 3em; text-align: right; }
+.a26-funnel .fsplit, .a26-funnel .fret { border-top: 1px solid var(--a26-rule); padding-top: 12px; }
+.a26-funnel .fsplit .a26-card-h, .a26-funnel .fret .a26-card-h { margin-bottom: 8px; }
+.a26-funnel .segs { display: flex; gap: 3px; height: 30px; }
+.a26-funnel .segs span { flex-basis: 0; display: flex; align-items: center; padding: 0 10px; border-radius: 8px; min-width: 6px; font-size: 12.5px; transform-origin: left center; transition: transform .7s var(--a26-ease); transition-delay: calc(var(--i, 0) * 70ms + 150ms); }
+.a26-funnel .segs .s0 { background: var(--hue); color: #0e0f13; } .a26-funnel .segs .s1 { background: var(--a26-h3); color: #fff; } .a26-funnel .segs .s2 { background: var(--a26-h1); }
+.a26-js .a26-slide:not(.on) .a26-funnel .segs span { transform: scaleX(0); }
+.a26-funnel .rrow { display: grid; grid-template-columns: 3em minmax(0, 1fr) 3em; gap: 10px; align-items: center; font-size: 13px; color: var(--a26-ink2); margin-top: 6px; }
+.a26-funnel .rrow .track { height: 10px; border-radius: 999px; background: var(--a26-h0); overflow: hidden; }
+.a26-funnel .rrow .track i { display: block; height: 100%; background: var(--hue); border-radius: 999px; }
+.a26-funnel .rrow.dim .track i { background: var(--a26-dim); }
+.a26-funnel .rrow b { text-align: right; font-variant-numeric: tabular-nums; color: var(--a26-ink); }
+
 /* 讨论区钟面卡片 */
+.a26-clockval { margin: 0 0 6px; font-size: 13px; color: var(--a26-ink2); }
+.a26-clockval b { font-size: 26px; font-weight: 850; color: var(--hue); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.a26-clockval.dim b { color: var(--a26-ink2); font-size: 20px; }
 .a26-clockcard { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 20px; align-items: center; }
 .a26-clockcard .a26-clock { max-width: 220px; }
 @media (max-width: 520px) { .a26-clockcard { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
@@ -1124,7 +1140,7 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
   .a26-js .a26-slide:not(.on) .a26-grow, .a26-js .a26-slide:not(.on) .a26-rise, .a26-js .a26-slide:not(.on) .a26-seg-part,
   .a26-js .a26-slide:not(.on) .a26-strata .layer, .a26-js .a26-clock:not(.on) .bar, .a26-js .a26-tl:not(.on) .a26-tl-bar,
   .a26-js .a26-cal:not(.on) .a26-cal-month, .a26-js .a26-slide:not(.on) .a26-hero, .a26-js .a26-slide:not(.on) .a26-numgrid > li > b,
-  .a26-js .a26-slide:not(.on) .a26-mekko .col, .a26-js .a26-slide:not(.on) .a26-band, .a26-js .a26-slide:not(.on) .a26-catname,
+  .a26-js .a26-slide:not(.on) .a26-band, .a26-js .a26-slide:not(.on) .a26-catname,
   .a26-js .a26-slide:not(.on) .a26-flow > * { transform: none; opacity: 1; translate: none; filter: none; }
 }
 </style>
