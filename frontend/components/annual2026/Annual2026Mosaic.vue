@@ -9,7 +9,8 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 // codes：12 段以 '|' 分隔，每段是一个月的作品；每个字符一篇，'0'-'5' 为原创（类别序号），'a'-'f' 为翻译。
 // 画成上下对称的"方块柱状图"：每月一根柱子，轴线以上是原创、以下是翻译，每格一篇，按类别分层。
-const props = withDefaults(defineProps<{ codes: string; colors: string[]; label?: string; labelColor?: string; textColor?: string }>(), { label: '', labelColor: '#7f8590', textColor: '#d9dbe0' })
+// bare：只当画面使用，不画月份与"原创/翻译"标注
+const props = withDefaults(defineProps<{ codes: string; colors: string[]; label?: string; labelColor?: string; textColor?: string; bare?: boolean }>(), { label: '', labelColor: '#7f8590', textColor: '#d9dbe0', bare: false })
 
 const wrap = ref<HTMLDivElement | null>(null)
 const cv = ref<HTMLCanvasElement | null>(null)
@@ -24,11 +25,11 @@ function cellOf(ch: string) {
 }
 
 function layout(w: number, h: number, months: { o: string; t: string }[]) {
-  const gutter = 30
+  const gutter = props.bare ? 0 : 30
   const n = months.length || 1
   const gGap = Math.max(5, (w - gutter) * 0.012)
   const gW = (w - gutter - gGap * (n - 1)) / n
-  const axisH = 22
+  const axisH = props.bare ? 8 : 22
   const maxO = Math.max(1, ...months.map(m => m.o.length))
   const maxT = Math.max(1, ...months.map(m => m.t.length))
   let s = Math.min(gW, h)
@@ -77,6 +78,7 @@ function draw(progress: number) {
     for (let j = 0; j < so; j++) tile(m.o[j], gx + (j % k) * s, axisTop - (Math.floor(j / k) + 1) * s)
     const st = Math.floor(m.t.length * progress)
     for (let j = 0; j < st; j++) tile(m.t[j], gx + (j % k) * s, axisTop + axisH + Math.floor(j / k) * s)
+    if (props.bare) return
     ctx.globalAlpha = 1
     ctx.fillStyle = props.labelColor
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -86,6 +88,7 @@ function draw(progress: number) {
   })
   // 轴线两侧的"原创 / 翻译"标签
   ctx.globalAlpha = 1
+  if (props.bare) return
   ctx.font = '600 12px system-ui, sans-serif'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'

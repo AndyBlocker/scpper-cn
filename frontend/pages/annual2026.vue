@@ -36,36 +36,26 @@
       <template v-else>
         <!-- 封面 -->
         <section id="cover" data-slide data-label="封面" data-hue="#f3f1ec" class="a26-slide a26-cover" :class="on('cover')" style="--hue: #f3f1ec">
-          <div class="a26-wrap a26-cover-grid">
-            <div class="a26-cover-main">
-              <p class="a26-kicker">SCP 中文站 · 年度数据</p>
-              <h1 class="a26-cover-year" aria-label="2026">
-                <span v-for="(ch, i) in '2026'" :key="i" class="digit" :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
-              </h1>
-              <ul class="a26-cover-stats">
-                <li><b>{{ fmtInt(liveTotal) }}</b><span>篇新作品</span></li>
-                <li><b>{{ fmtInt(site.totals.votes[1]) }}</b><span>张票</span></li>
-                <li><b>{{ fmtInt(site.totals.newUsers[1]) }}</b><span>位新用户</span></li>
-              </ul>
+          <div class="a26-cover-art" aria-hidden="true">
+            <ClientOnly>
+              <Annual2026Mosaic :codes="site.mosaic" :colors="catColorList" bare />
+            </ClientOnly>
+          </div>
+          <div class="a26-wrap a26-cover-main">
+            <p class="a26-kicker">SCP 中文站</p>
+            <h1 class="a26-cover-year" aria-label="2026">
+              <span v-for="(ch, i) in '2026'" :key="i" class="digit" :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
+            </h1>
+            <p class="a26-cover-sub">年度总结</p>
+            <div class="a26-cover-entry">
               <ClientOnly>
                 <Annual2026UserPicker :busy="userLoading" :message="userError" :my-wid="myWid" @pick="pickUser" />
               </ClientOnly>
               <div class="a26-cover-foot">
-                <button type="button" class="a26-btn" @click="goId(me ? 'me' : 'overview')">{{ me ? '个人数据' : '开始' }} <span aria-hidden="true">↓</span></button>
+                <button type="button" class="a26-btn" @click="goId(me ? 'me' : 'overview')">{{ me ? '个人数据' : '看全站' }} <span aria-hidden="true">↓</span></button>
                 <button v-if="me" type="button" class="a26-btn ghost" @click="goId('overview')">全站数据</button>
               </div>
             </div>
-            <figure class="a26-cover-art">
-              <div class="a26-cover-mosaic">
-                <ClientOnly>
-                  <Annual2026Mosaic :codes="site.mosaic" :colors="catColorList" :label="`2026 年发布、目前在站的 ${liveTotal} 篇作品：每月一列，轴线上方原创、下方翻译`" />
-                </ClientOnly>
-              </div>
-              <figcaption>
-                <span v-for="c in site.composition" :key="c.cat" class="chip"><i :style="{ background: CAT_COLORS[c.cat] }" />{{ c.label }}</span>
-                <span class="hint">■ 1 格 = 1 篇</span>
-              </figcaption>
-            </figure>
           </div>
         </section>
 
@@ -925,27 +915,23 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-catname { transition: opacity .6s ease, transform .9s var(--a26-ease); transition-delay: .15s; }
 .a26-js .a26-slide:not(.on) .a26-catname { opacity: 0; transform: translateX(-40px); }
 
-/* 封面 */
-.a26-cover-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: center; }
-@media (max-width: 900px) { .a26-cover-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
-.a26-cover-main { display: grid; gap: 22px; min-width: 0; }
-.a26-cover-year { margin: 0; display: flex; font-weight: 900; font-size: clamp(96px, 12.5vw, 200px); line-height: .8; letter-spacing: -.06em; }
+/* 封面：标题与入口；右侧的方块图只当画面，不带标注 */
+.a26-cover { align-content: center; }
+.a26-cover-art { position: absolute; z-index: 0; top: calc(var(--a26-top) + 4vh); bottom: 6vh; right: max(20px, 3vw); width: min(50vw, 820px); opacity: .9;
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 60% 50%, #000 55%, transparent 100%); mask-image: radial-gradient(ellipse 85% 80% at 60% 50%, #000 55%, transparent 100%); }
+.a26-cover-main { gap: 18px; justify-items: start; }
+.a26-cover-year { margin: 0; display: flex; font-weight: 900; font-size: clamp(110px, 15vw, 240px); line-height: .8; letter-spacing: -.06em; text-shadow: 0 10px 60px rgba(0, 0, 0, .6); }
 .a26-cover-year .digit { display: inline-block; animation: a26-digit .9s var(--a26-ease) both; animation-delay: calc(var(--i) * 70ms + 80ms); }
 @keyframes a26-digit { from { opacity: 0; transform: translateY(.28em) rotate(-4deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-.a26-cover-stats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; }
-.a26-cover-stats li { display: grid; gap: 2px; animation: a26-up .7s var(--a26-ease) both; }
-.a26-cover-stats li:nth-child(1) { animation-delay: .45s; } .a26-cover-stats li:nth-child(2) { animation-delay: .55s; } .a26-cover-stats li:nth-child(3) { animation-delay: .65s; }
-.a26-cover-stats b { font-size: clamp(26px, 2.6vw, 38px); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.a26-cover-stats span { font-size: 13px; color: var(--a26-mute); }
+.a26-cover-sub { margin: 0; font-size: clamp(22px, 2.4vw, 34px); font-weight: 700; letter-spacing: .08em; animation: a26-up .7s var(--a26-ease) .45s both; }
+.a26-cover-entry { display: grid; gap: 14px; margin-top: 18px; width: min(480px, 100%); padding: 18px; border-radius: 20px; background: rgba(14, 15, 19, .72); border: 1px solid var(--a26-rule);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: a26-up .7s var(--a26-ease) .6s both; }
 @keyframes a26-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .a26-cover-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.a26-cover-art { margin: 0; display: grid; gap: 12px; min-width: 0; }
-.a26-cover-mosaic { height: min(62vh, 560px); }
-.a26-cover-art figcaption { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--a26-ink2); }
-.a26-cover-art .chip { display: inline-flex; align-items: center; gap: 6px; }
-.a26-cover-art .chip i { width: 10px; height: 10px; border-radius: 3px; }
-.a26-cover-art .hint { color: var(--a26-mute); flex-basis: 100%; }
-@media (max-width: 900px) { .a26-cover-mosaic { height: 30vh; } }
+@media (max-width: 900px) {
+  .a26-cover-art { left: 0; right: 0; width: auto; top: auto; bottom: 0; height: 42vh; opacity: .55; }
+  .a26-cover { align-content: start; padding-top: calc(var(--a26-top) + 8vh); }
+}
 
 /* 按钮 */
 .a26-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--a26-ink); background: var(--a26-ink); color: var(--bg) !important;
