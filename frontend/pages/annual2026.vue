@@ -417,7 +417,8 @@ const myWid = computed(() => {
 const sinceLine = computed(() => {
   const u = me.value
   if (!u?.since) return ''
-  return u.since === 2026 ? '你今年第一次来到 SCP 中文站。' : `${u.since} 年第一次来，今年是第 ${2026 - u.since + 1} 年。`
+  if (u.since === 2026) return '你今年第一次来到 SCP 中文站。'
+  return u.sinceApprox ? `最晚 ${u.since} 年就来了，今年至少是第 ${2026 - u.since + 1} 年。` : `${u.since} 年第一次来，今年是第 ${2026 - u.since + 1} 年。`
 })
 
 const mePages = computed<A26Page[]>(() => {
@@ -431,14 +432,14 @@ const mePages = computed<A26Page[]>(() => {
   const dist = s.userDist?.activeDays
 
   out.push(P({ id: 'me-overview', title: '概览', blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: [u.name, u.since === 2026 ? '今年新来' : u.since ? `${u.since} 年起` : ''].filter(Boolean).join(' · '), big: fmtInt(ad), unit: '天活跃' },
+    { ty: 'hero', lead: true, label: [u.name, u.since === 2026 ? '今年新来' : u.since ? `${u.since} 年${u.sinceApprox ? '或更早' : ''}起` : ''].filter(Boolean).join(' · '), big: fmtInt(ad), unit: '天活跃' },
     dist && { ty: 'panel', lead: true, k: '全站活跃天数的中位数', v: fmtInt(dist.p50), u: '天', note: ad > dist.p90 ? `你比九成的人来得多（90 分位是 ${fmtInt(dist.p90)} 天）` : ad === dist.p50 ? '和你一样' : `90 分位是 ${fmtInt(dist.p90)} 天`, bg: PAL.green, fg: PAL.ink },
     { ty: 'grid', size: 'l', items: nn([
       u.votes && { v: fmtInt(u.votes.n), k: '投票', d: `+1 占 ${pct0(u.votes.up / (u.votes.n || 1))}` },
       u.forum && { v: fmtInt(u.forum.posts), k: '发帖', d: `新开 ${fmtInt(u.forum.threads)} 帖` },
       u.edits && { v: fmtInt(u.edits.n), k: '编辑', d: `${fmtInt(u.edits.pages)} 个页面` },
       u.author && { v: fmtInt(u.author.works), k: '署名作品', d: `在站 ${fmtInt(u.author.live)} 篇` },
-      u.since && { v: u.newcomer ? md(u.newcomer.first) : String(u.since), k: '第一次来', d: u.since === 2026 ? '今年' : `第 ${2026 - u.since + 1} 年` }
+      u.since && { v: u.newcomer ? md(u.newcomer.first) : String(u.since), k: '第一次来', d: u.since === 2026 ? '今年' : `${u.sinceApprox ? '至少' : ''}第 ${2026 - u.since + 1} 年` }
     ]) }
   ]) }))
 

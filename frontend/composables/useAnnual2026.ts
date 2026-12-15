@@ -91,6 +91,8 @@ export interface A26User {
   wid: number
   name: string
   since: number | null
+  /** 首次出现落在旧票集中记账的日子，真实时间可能更早 */
+  sinceApprox?: boolean
   cal?: [number, number][]
   activeDays?: number
   streak?: number
