@@ -56,7 +56,10 @@ export interface A26Site {
   categories: Record<string, A26Category>
   topWorks: { original: A26Work[]; translation: A26Work[] }
   mosaic: string
+  userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
+
+export interface A26Dist { p50: number; p90: number; n: number }
 
 export interface A26Person { name: string; wid: number | null }
 export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[] }
@@ -69,9 +72,15 @@ export interface A26Category {
   objectClass?: [string, number][]
 }
 
-// 类别色：深色背景下按 dataviz 校验器通过的相邻顺序排列（SCP 红、故事蓝、GoI 黄、流浪者青、艺术紫、文章品红）
+// 海报配色（参考设计稿）：整页纯色底 + 墨黑文字
+export const PAL = {
+  navy: '#1B2440', ink: '#0E0E0E', orange: '#F07B5A', white: '#FFFFFF',
+  sky: '#5BBDE6', yellow: '#F2C94C', green: '#3FAE7E', violet: '#8C7CF0', pink: '#F29BC4', gray: '#BDBDBD'
+} as const
+
+// 类别色
 export const CAT_COLORS: Record<string, string> = {
-  scp: '#e66767', tale: '#3987e5', goi: '#c98500', wanderers: '#199e70', art: '#9085e9', article: '#d55181'
+  scp: PAL.sky, tale: PAL.yellow, goi: PAL.violet, wanderers: PAL.green, art: PAL.pink, article: PAL.gray
 }
 export const CAT_ORDER = ['scp', 'tale', 'goi', 'wanderers', 'art', 'article']
 
@@ -108,6 +117,15 @@ export interface A26User {
 
 const nf = new Intl.NumberFormat('en-US')
 
+/** 1 万以上写成"34万""1.35万"（三位有效数字，十万以上两位） */
+export function fmtWan(x: number | null | undefined): string {
+  if (x == null || !Number.isFinite(Number(x))) return '–'
+  const n = Number(x)
+  if (Math.abs(n) < 10000) return nf.format(Math.round(n))
+  const w = n / 10000
+  return `${Number(w.toPrecision(w >= 10 ? 2 : 3))}万`
+}
+
 export function fmtInt(x: number | null | undefined): string {
   if (x == null || !Number.isFinite(Number(x))) return '–'
   return nf.format(Math.round(Number(x)))
@@ -142,4 +160,35 @@ export const FIRST_TYPE_LABEL: Record<string, string> = {
   forum_post: '一条论坛发言',
   revision: '一次页面编辑',
   attribution: '一次署名'
+}
+
+// ---------- 页面由"块"组成；每种块对应 Annual2026Block 里的一种画法 ----------
+export type A26Block = { lead?: boolean } & (
+  | { ty: 'hero'; label: string; big?: string; unit?: string; sub?: string; chip?: string; mark?: string; markBg?: string }
+  | { ty: 'h'; text: string; note?: string }
+  | { ty: 'text'; text: string }
+  | { ty: 'grid'; items: { v: string; u?: string; k: string; d?: string; dot?: string }[]; cols?: number; wcols?: number; size?: 's' | 'm' | 'l' }
+  | { ty: 'panel'; k: string; v: string; u?: string; note?: string; to?: string; bg: string; fg: string }
+  | { ty: 'line'; values: number[]; peak: number; tag: string; labels: string[] }
+  | { ty: 'mirror'; items: { k: string; up: number; dn: number; c: string }[] }
+  | { ty: 'vbars'; items: { v: number; c: string }[]; tagAt: number; tag: string; labels: string[]; ht?: number }
+  | { ty: 'hbars'; items: { k: string; v: number; label: string; c: string }[]; max?: number }
+  | { ty: 'pairs'; items: { k: string; a: number; b: number; label: string; c: string }[]; aLabel: string; bLabel: string; max?: number }
+  | { ty: 'stack'; items: { k: string; v: number; label: string; c: string }[] }
+  | { ty: 'list'; items: { n: string; c?: string; t: string; to?: string; s?: string; v: string }[] }
+  | { ty: 'tl'; items: { k: string; x0: number; x1: number; n: string; c: string }[]; ticks: { x: number; t: string }[] }
+  | { ty: 'words'; items: { k: string; x: string; s: string }[] }
+  | { ty: 'dots'; items: string[]; cols: number; wcols?: number }
+  | { ty: 'cal'; days: number[]; start: string; hi: number; color: string }
+  | { ty: 'tokens'; items: { t: string; s: string; bg: string; fg: string }[] }
+)
+
+export interface A26Page {
+  id: string
+  section: string
+  title: string
+  bg: string
+  fg: string
+  kind?: 'cover' | 'banner' | 'end'
+  blocks: A26Block[]
 }

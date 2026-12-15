@@ -1,6 +1,6 @@
 <template>
   <form class="a26-pick" role="search" @submit.prevent="submitTop">
-    <label class="a26-pick-label" for="a26-user-input">查个人数据</label>
+    <label class="a26-pick-label" for="a26-user-input">{{ label }}</label>
     <div class="a26-pick-row">
       <div class="a26-pick-field">
         <input
@@ -36,8 +36,8 @@
           </li>
         </ul>
       </div>
-      <button type="submit" class="a26-btn" :disabled="busy || !query.trim()">{{ busy ? '查找中…' : '查看' }}</button>
-      <button v-if="myWid" type="button" class="a26-btn ghost" :disabled="busy" @click="emit('pick', { wikidotId: myWid, displayName: '' })">看我的</button>
+      <button type="submit" class="pk-btn" :disabled="busy || !query.trim()">{{ busy ? '查找中…' : '查看' }}</button>
+      <button v-if="myWid" type="button" class="pk-btn ghost" :disabled="busy" @click="emit('pick', { wikidotId: myWid, displayName: '' })">看我的</button>
     </div>
     <p v-if="message" class="a26-pick-msg" role="status">{{ message }}</p>
   </form>
@@ -47,7 +47,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 
 interface Hit { wikidotId: number; displayName: string }
-defineProps<{ busy?: boolean; message?: string | null; myWid?: number | null }>()
+withDefaults(defineProps<{ busy?: boolean; message?: string | null; myWid?: number | null; label?: string }>(), { busy: false, message: null, myWid: null, label: '查个人数据' })
 const emit = defineEmits<{ (e: 'pick', v: Hit): void }>()
 const { $bff } = useNuxtApp()
 
@@ -102,14 +102,18 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 </script>
 
 <style scoped>
-.a26-pick { display: grid; gap: 8px; max-width: 560px; }
-.a26-pick-label { font-size: 13px; color: var(--a26-ink2); }
+.a26-pick { display: grid; gap: 8px; width: min(560px, 100%); }
+.a26-pick-label { font-size: 13px; font-weight: 800; }
 .a26-pick-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .a26-pick-field { position: relative; flex: 1 1 220px; min-width: 0; }
-input { width: 100%; height: 46px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--a26-rule); background: var(--a26-card); color: var(--a26-ink); font: inherit; font-size: 16px; }
-input:focus-visible { outline: 2px solid var(--a26-bar); outline-offset: 1px; }
-.a26-pick-list { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--a26-card); border: 1px solid var(--a26-rule); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.14); }
-.a26-pick-list li { padding: 8px 10px; border-radius: 3px; cursor: pointer; font-size: 14px; color: var(--a26-ink); }
-.a26-pick-list li.hi { background: var(--a26-h0); }
-.a26-pick-msg { margin: 0; font-size: 13px; color: var(--a26-accent); }
+input { box-sizing: border-box; width: 100%; height: 54px; padding: 0 18px; border-radius: 999px; border: 2px solid #0e0e0e; background: #fff; color: #0e0e0e; font: inherit; font-size: 16px; font-weight: 700; }
+input::placeholder { color: #0e0e0e; opacity: .45; }
+input:focus-visible { outline: 3px solid #0e0e0e; outline-offset: 2px; }
+.pk-btn { height: 54px; padding: 0 24px; border-radius: 999px; border: 0; background: #0e0e0e; color: #fff; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
+.pk-btn.ghost { background: transparent; color: #0e0e0e; border: 2px solid #0e0e0e; font-weight: 800; }
+.pk-btn:disabled { opacity: .5; cursor: default; }
+.a26-pick-list { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; background: #fff; color: #0e0e0e; border: 2px solid #0e0e0e; border-radius: 18px; }
+.a26-pick-list li { padding: 10px 12px; border-radius: 10px; cursor: pointer; font-size: 15px; font-weight: 700; }
+.a26-pick-list li.hi { background: #0e0e0e; color: #fff; }
+.a26-pick-msg { margin: 0; font-size: 14px; font-weight: 800; }
 </style>
