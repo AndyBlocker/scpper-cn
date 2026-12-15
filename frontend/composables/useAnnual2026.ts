@@ -52,7 +52,28 @@ export interface A26Site {
     new: { title: string; n: number; wid: number | null }[]
   }
   maintenance: { maintainers: number; works: number }
+  composition: { cat: string; label: string; orig: number; transl: number }[]
+  categories: Record<string, A26Category>
+  topWorks: { original: A26Work[]; translation: A26Work[] }
+  mosaic: string
 }
+
+export interface A26Person { name: string; wid: number | null }
+export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[] }
+export interface A26Category {
+  label: string; n: number; orig: number; transl: number; median: number | null; mean: number | null
+  monthly: [number, number][]
+  top: A26Work[]
+  authors: (A26Person & { works: number; rating: number })[]
+  translators: (A26Person & { works: number; rating: number })[]
+  objectClass?: [string, number][]
+}
+
+// 类别色：深色背景下按 dataviz 校验器通过的相邻顺序排列（SCP 红、故事蓝、GoI 黄、流浪者青、艺术紫、文章品红）
+export const CAT_COLORS: Record<string, string> = {
+  scp: '#e66767', tale: '#3987e5', goi: '#c98500', wanderers: '#199e70', art: '#9085e9', article: '#d55181'
+}
+export const CAT_ORDER = ['scp', 'tale', 'goi', 'wanderers', 'art', 'article']
 
 export interface A26User {
   v: number
