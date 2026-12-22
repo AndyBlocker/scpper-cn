@@ -42,10 +42,6 @@
               </div>
               <figcaption>每格 {{ waffle.per }} 篇今年的新作，颜色代表类别</figcaption>
             </figure>
-            <div class="cv-actions">
-              <button type="button" class="pill solid" @click="goId('overview')">从全站看起</button>
-              <button type="button" class="pill line" :disabled="userLoading" @click="seeMine">{{ me ? `看 ${me.name} 的` : '直接看我的' }}</button>
-            </div>
           </div>
 
           <!-- 进入个人部分 -->
@@ -211,7 +207,7 @@ const waffle = computed(() => {
     for (let k = from; k <= to; k++) if ((k - tiles.length % k) % k < (c - tiles.length % c) % c) c = k
     return c
   }
-  return { per, tiles, cols: best(22, 26), wcols: best(18, 24) }
+  return { per, tiles, cols: best(16, 18), wcols: best(18, 24) }
 })
 
 // ---------- 全站 16 页 ----------
@@ -1001,12 +997,11 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 .cv-year span { display: inline-block; animation: a26-digit .9s var(--a26-ease) both; animation-delay: calc(var(--i) * 80ms + 60ms); }
 @keyframes a26-digit { from { opacity: 0; transform: translateY(.3em); } to { opacity: 1; transform: none; } }
 .cv-sub { margin: 4px 0 0; font-family: var(--a26-disp); font-size: 34px; font-weight: 900; animation: a26-up .7s var(--a26-ease) .4s both; }
-.cv-waffle { margin: 28px 0 0; }
+.cv-waffle { margin: auto 0 0; padding-top: 28px; }
 .wf { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; }
 .wf i { aspect-ratio: 1; border-radius: 2px; animation: a26-tile .5s var(--a26-ease) both; animation-delay: calc(var(--i) * 3ms + 450ms); }
 @keyframes a26-tile { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
 .cv-waffle figcaption { margin-top: 10px; font-size: 12px; font-weight: 700; opacity: .75; }
-.cv-actions { margin-top: auto; padding-top: 28px; display: flex; flex-direction: column; gap: 10px; animation: a26-up .7s var(--a26-ease) .8s both; }
 @keyframes a26-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
 /* 横幅：个人部分入口 */
@@ -1061,15 +1056,14 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
   .pg-lead { position: sticky; top: 112px; }
   .pg-main { margin-top: 0; padding-top: 6px; }
 
-  .cv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto auto; align-content: center; column-gap: clamp(48px, 6vw, 96px); max-width: 1280px; width: 100%; margin: 0 auto; padding: 0 56px; box-sizing: border-box; }
-  .cv-text { grid-column: 1; grid-row: 1; align-self: end; }
+  .cv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-content: center; column-gap: clamp(48px, 6vw, 96px); max-width: 1280px; width: 100%; margin: 0 auto; padding: 0 56px; box-sizing: border-box; }
+  .cv-text { grid-column: 1; align-self: center; }
   .cv-k { font-size: 22px; }
   .cv-year { font-size: clamp(150px, 16vw, 250px); }
   .cv-sub { font-size: 44px; }
-  .cv-waffle { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
+  .cv-waffle { grid-column: 2; align-self: center; margin: 0; padding: 0; }
   .wf { grid-template-columns: repeat(var(--wcols), minmax(0, 1fr)); gap: 4px; }
   .wf i { border-radius: 3px; }
-  .cv-actions { grid-column: 1; grid-row: 2; align-self: start; flex-direction: row; margin-top: 0; padding-top: 40px; }
 
   .bn-ribbon { height: 360px; margin-top: 0; }
   .bn-ribbon span { font-size: clamp(56px, 6.4vw, 96px); }
@@ -1092,6 +1086,6 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-year span, .cv-sub, .wf i, .cv-actions, .bn-ribbon { animation: none; }
+  .cv-year span, .cv-sub, .wf i, .bn-ribbon { animation: none; }
 }
 </style>
