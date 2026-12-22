@@ -43,7 +43,12 @@ export function getMainPool(): pg.Pool {
     // database's total max_connections (=500 in prod).
     const rawMax = Number(process.env.SYNCER_MAIN_POOL_MAX ?? '10');
     const max = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(rawMax, 50) : 10;
-    mainPool = new pg.Pool({ connectionString: url, max });
+    // 主库的时间列都是 `timestamp without time zone`，约定存 UTC（Prisma 就是这样写的）。
+    // 两处都要按 UTC，缺一个就会差 8 小时：
+    //   - parseInputDatesAsUTC：node-pg 默认把 JS Date 发成本地时间 + 偏移量，PG 转成无时区类型时丢掉偏移量
+    //   - 会话时区：SQL 里的 NOW() 按会话时区转成无时区类型，主库默认是 Asia/Shanghai
+    pg.defaults.parseInputDatesAsUTC = true;
+    mainPool = new pg.Pool({ connectionString: url, max, options: '-c timezone=UTC' });
   }
   return mainPool;
 }
