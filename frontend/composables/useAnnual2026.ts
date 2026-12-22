@@ -13,7 +13,7 @@ export interface A26Site {
     votes: Pair; voters: Pair; revisions: Pair; editors: Pair; posts: Pair; posters: Pair
     newUsers: Pair; liveOriginals: Pair; liveTranslations: Pair
   }
-  calendar: { start: string; votes: number[]; voters: number[]; notes: Record<string, string> }
+  calendar: { start: string; votes: number[]; voters: number[]; notes: Record<string, string>; topDays?: A26TopDay[] }
   translation: {
     branches: { key: string; label: string; y2025: number; y2026: number }[]
     series10: Pair; retranslation: Pair; translators: Pair; jpTop3Share: number
@@ -59,8 +59,12 @@ export interface A26Site {
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
 
+export interface A26TopDay { day: number; votes: number; pages: number; published: number; title: string; wid: number; n: number }
+
 export interface A26Dist { p50: number; p90: number; n: number }
 
+/** 与某个人的关系强度：n 是篇数 */
+export interface A26Tie { name: string; wid: number; n: number; sim?: number }
 export interface A26Person { name: string; wid: number | null }
 export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[] }
 export interface A26Category {
@@ -96,6 +100,8 @@ export interface A26User {
   cal?: [number, number][]
   activeDays?: number
   streak?: number
+  /** beat*：比多少比例的同类用户多（同类 = 今年该项 ≥1 的人） */
+  beatDays?: number
   peak?: { day: number; n: number }
   votes?: {
     n: number; up: number; down: number; days: number
@@ -105,13 +111,20 @@ export interface A26User {
     eras?: [string, number][]
     oldShare?: number; siteOldMedian?: number
     oldest?: { title: string; year: number; wid: number }
+    beat?: number
+    /** 今年 +1 最多的作者（≥3 篇） */
+    favAuthors?: A26Tie[]
+    /** 投票最像的人：+1 作品集合的相似度，双方 +1 数量相差不超过 3 倍 */
+    twin?: A26Tie
   }
-  forum?: { posts: number; threads: number; firstResp: number; replies: number; topCat: string; topCatShare: number; peakHour: number }
-  edits?: { n: number; pages: number; maint: number }
+  forum?: { posts: number; threads: number; firstResp: number; replies: number; topCat: string; topCatShare: number; peakHour: number; beat?: number }
+  edits?: { n: number; pages: number; maint: number; beat?: number }
   author?: {
     works: number; originals: number; translations: number; live: number
     supporters: number; supNewShare: number | null; citedBy: number
     top: { title: string; rating: number; wid: number; kind: string }[]
+    /** 今年给 TA 的作品投 +1 最多的人（≥3 篇） */
+    fans?: A26Tie[]
   }
   reencounter?: number
   newcomer?: { first: string; type: string | null; daysToPost?: number; daysToWork?: number }
@@ -165,22 +178,27 @@ export const FIRST_TYPE_LABEL: Record<string, string> = {
 }
 
 // ---------- 页面由"块"组成；每种块对应 Annual2026Block 里的一种画法 ----------
+/** to 是标题的链接，sTo 是小字的链接 */
+export interface A26Row { n: string; c?: string; t: string; to?: string; s?: string; sTo?: string; v: string }
 export type A26Block = { lead?: boolean } & (
-  | { ty: 'hero'; label: string; big?: string; unit?: string; sub?: string; chip?: string; mark?: string; markBg?: string }
+  | { ty: 'hero'; label: string; big?: string; unit?: string; sub?: string; chip?: string; mark?: string; markBg?: string; to?: string; text?: boolean }
   | { ty: 'h'; text: string; note?: string }
   | { ty: 'text'; text: string }
   | { ty: 'grid'; items: { v: string; u?: string; k: string; d?: string; dot?: string }[]; cols?: number; wcols?: number; size?: 's' | 'm' | 'l' }
   | { ty: 'panel'; k: string; v: string; u?: string; note?: string; to?: string; bg: string; fg: string }
-  | { ty: 'line'; values: number[]; peak: number; tag: string; labels: string[] }
+  | { ty: 'line'; values: number[]; peak: number; tag: string; labels: string[]; marks?: number[] }
   | { ty: 'mirror'; items: { k: string; up: number; dn: number; c: string }[] }
   | { ty: 'vbars'; items: { v: number; c: string }[]; tagAt: number; tag: string; labels: string[]; ht?: number }
+  | { ty: 'vstack'; items: { v: number; c: string }[][]; legend: { k: string; c: string }[]; tagAt: number; tag: string; labels: string[]; ht?: number }
   | { ty: 'hbars'; items: { k: string; v: number; label: string; c: string }[]; max?: number }
   | { ty: 'pairs'; items: { k: string; a: number; b: number; label: string; c: string }[]; aLabel: string; bLabel: string; max?: number }
   | { ty: 'stack'; items: { k: string; v: number; label: string; c: string }[] }
-  | { ty: 'list'; items: { n: string; c?: string; t: string; to?: string; s?: string; v: string }[] }
-  | { ty: 'tl'; items: { k: string; x0: number; x1: number; n: string; c: string }[]; ticks: { x: number; t: string }[] }
+  | { ty: 'hundred'; items: { k: string; v: number; label: string; c: string }[] }
+  | { ty: 'list'; items: A26Row[] }
+  | { ty: 'duo'; cells: { text: string; note?: string; items: A26Row[] }[] }
+  | { ty: 'tl'; items: { k: string; s?: string; x0: number; x1: number; n: string; c: string }[]; ticks: { x: number; t: string }[] }
   | { ty: 'words'; items: { k: string; x: string; s: string }[] }
-  | { ty: 'dots'; items: string[]; cols: number; wcols?: number }
+  | { ty: 'dots'; items: string[]; px: number }
   | { ty: 'cal'; days: number[]; start: string; hi: number; color: string }
   | { ty: 'tokens'; items: { t: string; s: string; bg: string; fg: string }[] }
 )

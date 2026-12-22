@@ -7,7 +7,7 @@
       </button>
     </header>
 
-    <main ref="deckRef" class="a26-deck">
+    <main ref="deckRef" class="a26-deck" tabindex="-1" @scroll.passive="onScroll">
       <section v-if="!site" id="error" data-slide class="a26-pg" :style="{ '--bg': PAL.navy, '--fg': PAL.white }">
         <div class="pg-in solo">
           <div class="pg-lead">
@@ -37,7 +37,7 @@
               <p class="cv-sub">年度总结</p>
             </div>
             <figure class="cv-waffle">
-              <div class="wf" aria-hidden="true">
+              <div class="wf" :style="{ '--cols': waffle.cols, '--wcols': waffle.wcols }" aria-hidden="true">
                 <i v-for="(c, i) in waffle.tiles" :key="i" :style="{ background: c, '--i': i }" />
               </div>
               <figcaption>每一格是今年 {{ waffle.per }} 篇新作，按类别着色</figcaption>
@@ -68,22 +68,31 @@
           </div>
 
           <!-- 结尾 -->
-          <div v-else-if="pg.kind === 'end'" class="end">
+          <div v-else-if="pg.kind === 'end'" class="fin" :class="{ 'has-card': me }">
             <p class="end-t">明年见。</p>
-            <div class="end-cards">
+            <figure v-if="me" class="end-card">
+              <img v-if="cardUrl" :src="cardUrl" :alt="`${me.name} 的 2026 年度卡片`" width="1080" height="1440">
+            </figure>
+            <div v-else class="end-cards">
               <div v-for="m in summary" :key="m.k" :style="{ background: m.bg }">
                 <div class="k">{{ m.k }}</div>
                 <div class="v num">{{ m.v }}</div>
               </div>
             </div>
             <div class="end-actions">
-              <NuxtLink to="/" class="pill solid">去 SCPPER 看完整数据</NuxtLink>
+              <template v-if="me">
+                <button v-if="canShare" type="button" class="pill solid" :disabled="!cardUrl" @click="shareCard">分享这张图</button>
+                <a v-else class="pill solid" :class="{ off: !cardUrl }" :href="cardUrl || undefined" :download="`SCP-CN-2026-${me.name}.png`">保存这张图</a>
+                <button type="button" class="pill line" @click="copyLink">{{ copied ? '链接已复制' : '复制链接' }}</button>
+                <button type="button" class="txtbtn" @click="goId('you')">换一个人看</button>
+              </template>
+              <button v-else type="button" class="pill solid" :disabled="userLoading" @click="seeMine">看我的这一年</button>
+              <NuxtLink to="/" class="txtbtn">去 SCPPER 看完整数据</NuxtLink>
               <button type="button" class="txtbtn" @click="go(0)">回到开头</button>
-              <button v-if="me" type="button" class="txtbtn" @click="copyLink">{{ copied ? '链接已复制' : '复制我的链接' }}</button>
             </div>
             <div class="end-note">
               <p class="b">口径说明</p>
-              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，正式版 12 月 25 日冻结；同比为 2025 年同期。投票只记到日期。“在站”指截至统计日仍未删除。某块个人数据为空时，对应页面不显示。</p>
+              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票只记到日期。“在站”指截至统计日仍未删除。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。</p>
             </div>
           </div>
 
@@ -125,9 +134,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { A26Block, A26Page, A26Site, A26User, A26Work } from '~/composables/useAnnual2026'
+import type { A26Block, A26Page, A26Site, A26Tie, A26User, A26Work } from '~/composables/useAnnual2026'
 import { CAT_COLORS, PAL, dayLabel, fmtGrowth, fmtInt, fmtPct, fmtWan, isoDay } from '~/composables/useAnnual2026'
 import { useAuth } from '~/composables/useAuth'
+import type { A26CardData } from '~/utils/annual2026Card'
+import { A26_CARD_H, A26_CARD_W, drawAnnual2026Card } from '~/utils/annual2026Card'
 
 definePageMeta({ layout: 'blank' })
 useHead({
@@ -185,7 +196,13 @@ const waffle = computed(() => {
     const n = Math.round((c.orig + c.transl) / per)
     for (let i = 0; i < n; i++) tiles.push(CAT_COLORS[c.cat] || PAL.gray)
   }
-  return { per, tiles }
+  // 列数选让最后一行空得最少的
+  const best = (from: number, to: number) => {
+    let c = from
+    for (let k = from; k <= to; k++) if ((k - tiles.length % k) % k < (c - tiles.length % c) % c) c = k
+    return c
+  }
+  return { per, tiles, cols: best(22, 26), wcols: best(18, 24) }
 })
 
 // ---------- 全站 16 页 ----------
@@ -201,14 +218,15 @@ const sitePages = computed<A26Page[]>(() => {
   const out: A26Page[] = [{ id: 'cover', section: '封面', title: '2026 年度总结', bg: PAL.navy, fg: PAL.white, kind: 'cover', blocks: [] }]
 
   const tot: [string, [number, number]][] = [
-    ['投票', t.votes], ['投票的人', t.voters], ['编辑', t.revisions], ['编辑的人', t.editors],
-    ['回帖', t.posts], ['回帖的人', t.posters], ['在站原创', t.liveOriginals], ['在站翻译', t.liveTranslations]
+    ['在站原创', t.liveOriginals], ['在站翻译', t.liveTranslations],
+    ['编辑', t.revisions], ['编辑的人', t.editors],
+    ['回帖', t.posts], ['回帖的人', t.posters]
   ]
   out.push(W({ id: 'overview', title: '全站这一年', bg: PAL.green, blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: '全站这一年，一共投了', big: fmtWan(t.votes[1]), unit: '票', chip: fmtGrowth(t.votes[0], t.votes[1]), sub: `来自 ${fmtWan(t.voters[1])} 位投票的人。` },
+    { ty: 'hero', lead: true, label: '全站这一年，一共投了', big: fmtWan(t.votes[1]), unit: '票', chip: fmtGrowth(t.votes[0], t.votes[1]), sub: `来自 ${fmtInt(t.voters[1])} 位投票的人，比去年多 ${fmtGrowth(t.voters[0], t.voters[1]).slice(1)}。` },
     { ty: 'panel', lead: true, k: '今年新来的人', v: fmtInt(s.newcomers.n), u: '位', note: `三个月内又回来的有 ${pct0(s.newcomers.returned)}`, bg: PAL.ink, fg: PAL.white },
-    { ty: 'h', text: '八个总数', note: '与 2025 年同期相比' },
-    { ty: 'grid', cols: 2, wcols: 4, size: 's', items: tot.map(([k, v]) => ({ v: fmtInt(v[1]), k, d: fmtGrowth(v[0], v[1]) })) },
+    { ty: 'h', text: '写、改、聊', note: '与 2025 年同期相比' },
+    { ty: 'grid', items: tot.map(([k, v]) => ({ v: fmtInt(v[1]), k, d: fmtGrowth(v[0], v[1]) })) },
     { ty: 'h', text: '修改别人的作品' },
     { ty: 'grid', items: [{ v: fmtInt(s.maintenance.maintainers), k: '改过别人作品的人' }, { v: fmtInt(s.maintenance.works), u: '篇', k: '被改过的作品' }] }
   ]) }))
@@ -218,23 +236,26 @@ const sitePages = computed<A26Page[]>(() => {
   const pk = argmax(cv)
   const avg = cv.reduce((a, b) => a + b, 0) / (cv.length || 1)
   const avgVoters = s.calendar.voters.reduce((a, b) => a + b, 0) / (s.calendar.voters.length || 1)
-  const notes = Object.entries(s.calendar.notes).map(([iso, note]) => ({ i: dayIndex(start, iso), note: note.replace(/^[^：]*：/, '') }))
   const gapDays = new Set(Object.entries(s.calendar.notes).filter(([, n]) => n.includes('断档')).flatMap(([iso]) => [dayIndex(start, iso), dayIndex(start, iso) + 1]))
   let quiet = -1
   cv.forEach((v, i) => { if (!gapDays.has(i) && (quiet < 0 || v < (cv[quiet] ?? Infinity))) quiet = i })
-  const peakNote = notes.find(n => n.i === pk)
-  const notable = notes.filter(n => !gapDays.has(n.i) && n.i !== pk).sort((a, b) => a.i - b.i)
+  const topDays = s.calendar.topDays || []
   out.push(W({ id: 'daily', title: '每日投票', blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: '每天都有人在投票', big: fmtInt(avg), unit: '票 / 天', sub: `全年 ${cv.length} 天的日均。最多的一天是 ${dayLabel(start, pk)}，约是平时的 ${((cv[pk] ?? 0) / avg).toFixed(1)} 倍。` },
-    { ty: 'line', lead: true, values: cv, peak: pk, tag: `${dayLabel(start, pk)} · ${fmtInt(cv[pk])} 票`, labels: ['1 月', '4 月', '7 月', '10 月', '12 月'] },
-    { ty: 'panel', lead: true, k: '最多的一天', v: dayLabel(start, pk), note: [`${fmtInt(cv[pk])} 票`, peakNote?.note].filter(Boolean).join(' · '), bg: PAL.sky, fg: PAL.ink },
-    notable.length > 0 && { ty: 'h', text: '标注过的日子' },
-    notable.length > 0 && { ty: 'list', items: notable.map(n => ({ n: '', c: PAL.ink, t: dayLabel(start, n.i), s: n.note, v: `${fmtInt(cv[n.i])} 票` })) },
-    { ty: 'grid', items: nn([{ v: fmtInt(avgVoters), k: '每天投票的人', d: '日均' }, quiet >= 0 && { v: dayLabel(start, quiet), k: '最安静的一天', d: `${fmtInt(cv[quiet])} 票` }]) }
+    { ty: 'hero', lead: true, label: '每天都有人在投票', big: fmtInt(avg), unit: '票 / 天', sub: `最多的一天是 ${dayLabel(start, pk)}，约是平时的 ${((cv[pk] ?? 0) / avg).toFixed(1)} 倍。` },
+    { ty: 'grid', lead: true, items: nn([{ v: fmtInt(avgVoters), k: '每天投票的人', d: '日均' }, quiet >= 0 && { v: dayLabel(start, quiet), k: '最安静的一天', d: `${fmtInt(cv[quiet])} 票` }]) },
+    { ty: 'line', values: cv, peak: pk, marks: topDays.length ? topDays.map(d => d.day) : [pk], tag: `${dayLabel(start, pk)} · ${fmtInt(cv[pk])} 票`, labels: ['1 月', '4 月', '7 月', '10 月', '12 月'] },
+    topDays.length > 0 && { ty: 'h', text: `票数最多的 ${topDays.length} 天`, note: '当天得票最多的作品' },
+    topDays.length > 0 && { ty: 'list', items: topDays.map(d => ({ n: '', t: dayLabel(start, d.day), s: `《${d.title}》 ${d.n} 票`, sTo: `/page/${d.wid}`, v: `${fmtInt(d.votes)} 票` })) }
   ]) }))
 
   // 作品构成
   const scp = comp.find(c => c.cat === 'scp')
+  const monAll = Array.from({ length: 12 }, (_, m) => comp.map(c => {
+    const x = s.categories[c.cat]?.monthly[m]
+    return { v: x ? x[0] + x[1] : 0, c: CAT_COLORS[c.cat] || PAL.gray }
+  }))
+  const monSum = monAll.map(col => col.reduce((a, g) => a + g.v, 0))
+  const mAll = argmax(monSum)
   out.push(W({ id: 'composition', title: '作品构成', blocks: nn<A26Block>([
     { ty: 'hero', lead: true, label: '今年新增的在站作品', big: fmtInt(total), unit: '篇', sub: `${translSum > origSum ? '翻译比原创多' : '原创比翻译多'}${scp ? `，SCP 占了 ${pct0((scp.orig + scp.transl) / total)}` : ''}。` },
     { ty: 'mirror', lead: true, items: comp.map(c => ({ k: CAT_SHORT[c.cat] || c.label, up: c.orig, dn: c.transl, c: CAT_COLORS[c.cat] || PAL.gray })) },
@@ -243,8 +264,8 @@ const sitePages = computed<A26Page[]>(() => {
       { k: '原创', v: origSum / total, label: `${fmtInt(origSum)} 篇 · ${pct0(origSum / total)}`, c: PAL.ink },
       { k: '翻译', v: translSum / total, label: `${fmtInt(translSum)} 篇 · ${pct0(translSum / total)}`, c: PAL.sky }
     ] },
-    { ty: 'h', text: '六个类别' },
-    { ty: 'hbars', items: comp.map(c => ({ k: CAT_LONG[c.cat] || c.label, v: c.orig + c.transl, label: fmtInt(c.orig + c.transl), c: CAT_COLORS[c.cat] || PAL.gray })) }
+    { ty: 'h', text: '每月发布' },
+    { ty: 'vstack', ht: 230, legend: comp.map(c => ({ k: CAT_SHORT[c.cat] || c.label, c: CAT_COLORS[c.cat] || PAL.gray })), items: monAll, tagAt: mAll, tag: `${mAll + 1} 月 · ${fmtInt(monSum[mAll])} 篇`, labels: monAll.map((_, i) => String(i + 1)) }
   ]) }))
 
   // 类别页
@@ -258,26 +279,26 @@ const sitePages = computed<A26Page[]>(() => {
     return W({ id: `cat-${key}`, title: d.label, bg, blocks: nn<A26Block>([
       { ty: 'hero', lead: true, label: d.label, big: fmtInt(d.n), unit: '篇', sub: `占全部新作的 ${pct0(d.n / total)}，${ratioPhrase(d.orig, d.transl)}。` },
       { ty: 'grid', lead: true, items: [{ v: fmtInt(d.orig), k: '原创' }, { v: fmtInt(d.transl), k: '翻译' }, { v: signed(d.median), k: '评分中位数' }, { v: signed(d.mean == null ? null : Math.round(d.mean)), k: '评分平均数' }] },
-      { ty: 'h', text: '每月发布' },
-      { ty: 'vbars', ht: 150, items: mon.map((v, i) => ({ v, c: i === mi ? PAL.ink : PAL.white })), tagAt: mi, tag: `${mi + 1} 月最多 · ${fmtInt(mon[mi])} 篇`, labels: mon.map((_, i) => String(i + 1)) },
+      { ty: 'vstack', lead: true, ht: 170, legend: [{ k: '原创', c: PAL.ink }, { k: '翻译', c: PAL.white }], items: d.monthly.map(m => [{ v: m[0], c: PAL.ink }, { v: m[1], c: PAL.white }]), tagAt: mi, tag: `${mi + 1} 月 · ${fmtInt(mon[mi])} 篇`, labels: mon.map((_, i) => String(i + 1)) },
       ocRows.length > 0 && { ty: 'h', text: '项目等级' },
       ocRows.length > 0 && { ty: 'hbars', items: ocRows.map(([k, v], i) => ({ k, v, label: fmtInt(v), c: i === 0 ? PAL.ink : PAL.white })) },
       { ty: 'h', text: `分数最高的 ${d.top.length} 篇` },
       { ty: 'list', items: d.top.map((w, i) => ({ n: String(i + 1), c: PAL.ink, t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${kindLabel(w.kind)}`, v: signed(w.rating) })) },
-      d.authors.length > 0 && { ty: 'h', text: '原创作者', note: '按今年作品总分' },
-      d.authors.length > 0 && { ty: 'list', items: d.authors.slice(0, 4).map((a, i) => ({ n: String(i + 1), t: a.name, to: a.wid ? `/user/${a.wid}` : undefined, s: `${a.works} 篇`, v: signed(a.rating) })) },
-      d.translators.length > 0 && { ty: 'h', text: '译者', note: '按今年译作篇数' },
-      d.translators.length > 0 && { ty: 'list', items: d.translators.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, to: a.wid ? `/user/${a.wid}` : undefined, s: `总分 ${signed(a.rating)}`, v: `${a.works} 篇` })) }
+      { ty: 'duo', cells: nn([
+        d.authors.length > 0 && { text: '原创作者', note: '按总分', items: d.authors.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, to: a.wid ? `/user/${a.wid}` : undefined, s: `${a.works} 篇`, v: signed(a.rating) })) },
+        d.translators.length > 0 && { text: '译者', note: '按篇数', items: d.translators.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, to: a.wid ? `/user/${a.wid}` : undefined, s: `总分 ${signed(a.rating)}`, v: `${a.works} 篇` })) }
+      ]) }
     ]) })
   }
 
   const top = s.topWorks
+  const topRows = (ws: A26Work[]) => ws.slice(0, 5).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${CAT_LONG[w.cat] || w.cat}`, v: signed(w.rating) }))
   const topPage = top.original.length ? W({ id: 'top', title: '年度高分', blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: '今年分数最高的', big: signed(top.original[0]!.rating), sub: `《${top.original[0]!.title}》，${authorLine(top.original[0]!)}。${top.translation[0] ? `翻译里最高的是 ${signed(top.translation[0].rating)}。` : ''}` },
-    { ty: 'h', text: '原创', note: `前 ${top.original.length} 名` },
-    { ty: 'list', items: top.original.map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${CAT_LONG[w.cat] || w.cat}`, v: signed(w.rating) })) },
-    top.translation.length > 0 && { ty: 'h', text: '翻译', note: `前 ${top.translation.length} 名` },
-    top.translation.length > 0 && { ty: 'list', items: top.translation.map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${CAT_LONG[w.cat] || w.cat}`, v: signed(w.rating) })) }
+    { ty: 'hero', lead: true, label: '今年分数最高的', big: signed(top.original[0]!.rating), sub: `《${top.original[0]!.title}》${top.translation[0] ? `。翻译里最高的是 ${signed(top.translation[0].rating)}` : ''}。` },
+    { ty: 'h', lead: true, text: '原创', note: '前 5 名' },
+    { ty: 'list', lead: true, items: topRows(top.original) },
+    top.translation.length > 0 && { ty: 'h', text: '翻译', note: '前 5 名' },
+    top.translation.length > 0 && { ty: 'list', items: topRows(top.translation) }
   ]) }) : null
 
   const restKeys = ['art', 'wanderers', 'goi', 'article'].filter(k => s.categories[k]).sort((a, b) => s.categories[b]!.n - s.categories[a]!.n)
@@ -285,13 +306,11 @@ const sitePages = computed<A26Page[]>(() => {
   const restPage = restKeys.length ? W({ id: 'cat-rest', title: '其余四类', blocks: nn<A26Block>([
     { ty: 'hero', lead: true, label: `其余${restKeys.length === 4 ? '四' : ` ${restKeys.length} `}类加起来`, big: fmtInt(restSum), unit: '篇', sub: `占全部新作的 ${pct0(restSum / total)}。` },
     { ty: 'hbars', lead: true, items: restKeys.map(k => ({ k: CAT_LONG[k]!, v: s.categories[k]!.n, label: fmtInt(s.categories[k]!.n), c: CAT_COLORS[k]! })) },
-    ...restKeys.flatMap((k): A26Block[] => {
-      const d = s.categories[k]!
-      return [
-        { ty: 'h', text: CAT_LONG[k]!, note: `原创 ${d.orig} · 翻译 ${d.transl} · 中位数 ${signed(d.median)}` },
-        { ty: 'list', items: d.top.slice(0, 3).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[k], t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${kindLabel(w.kind)}`, v: signed(w.rating) })) }
-      ]
-    })
+    { ty: 'duo', cells: restKeys.map(k => ({
+      text: CAT_LONG[k]!,
+      note: `中位数 ${signed(s.categories[k]!.median)}`,
+      items: s.categories[k]!.top.slice(0, 3).map((w, i) => ({ n: String(i + 1), t: w.title, to: `/page/${w.wid}`, s: authorLine(w), v: signed(w.rating) }))
+    })) }
   ]) }) : null
 
   out.push(...nn([catPage('scp', PAL.sky), topPage, catPage('tale', PAL.yellow), restPage]))
@@ -302,13 +321,13 @@ const sitePages = computed<A26Page[]>(() => {
   out.push(W({ id: 'translation', title: '翻译', blocks: nn<A26Block>([
     { ty: 'hero', lead: true, label: '翻译比去年多了', big: fmtGrowth(t.liveTranslations[0], t.liveTranslations[1]), sub: `在站翻译从 ${fmtInt(t.liveTranslations[0])} 篇到 ${fmtInt(t.liveTranslations[1])} 篇。${jp ? `日语翻译从 ${fmtInt(jp.y2025)} 篇涨到 ${fmtInt(jp.y2026)} 篇。` : ''}` },
     { ty: 'panel', lead: true, k: '发布后 30 天的票数中位数', v: `${fmtInt(s.exposure.original.median)} : ${fmtInt(s.exposure.translation.median)}`, note: '原创 : 翻译', bg: PAL.violet, fg: PAL.ink },
-    { ty: 'h', text: `${tr.branches.length === 8 ? '八' : tr.branches.length}个语种`, note: '2025 → 2026' },
-    { ty: 'pairs', aLabel: '2025', bLabel: '2026', items: tr.branches.map(b => ({ k: b.label, a: b.y2025, b: b.y2026, label: `${fmtInt(b.y2025)} → ${fmtInt(b.y2026)}`, c: b.key === 'en' ? PAL.sky : b.key === 'jp' ? PAL.orange : PAL.violet })) },
-    { ty: 'grid', items: [
+    { ty: 'h', text: `${tr.branches.length === 8 ? '八' : tr.branches.length}个语种` },
+    { ty: 'pairs', aLabel: '2025', bLabel: '2026', items: [...tr.branches].sort((a, b) => b.y2026 - a.y2026).map(b => ({ k: b.label, a: b.y2025, b: b.y2026, label: `${fmtInt(b.y2025)} → ${fmtInt(b.y2026)}`, c: b.key === 'en' ? PAL.sky : b.key === 'jp' ? PAL.orange : PAL.violet })) },
+    { ty: 'grid', cols: 2, wcols: 4, size: 's', items: [
       { v: fmtInt(tr.series10[1]), k: 'SCP-9000 段', d: `去年 ${fmtInt(tr.series10[0])}` },
       { v: fmtInt(tr.retranslation[1]), k: '重译', d: `去年 ${fmtInt(tr.retranslation[0])}` },
       { v: fmtInt(tr.translators[1]), k: '译者', d: `去年 ${fmtInt(tr.translators[0])}` },
-      { v: pct0(tr.jpTop3Share), k: '日译里前三位译者的占比' }
+      { v: pct0(tr.jpTop3Share), k: '日译出自前三位译者' }
     ] }
   ]) }))
 
@@ -325,9 +344,9 @@ const sitePages = computed<A26Page[]>(() => {
 
   // 投票者
   out.push(W({ id: 'cohorts', title: '投票者', bg: PAL.yellow, blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: '今年的票，有', big: pct0(s.cohortRecentShare), sub: '来自 2025、2026 年才加入的人。' },
-    { ty: 'h', text: '按投票人加入的年份' },
-    { ty: 'stack', items: s.cohorts.map((c, i) => ({ k: /年/.test(c.label) ? `${c.label}加入` : `${c.label} 年加入`, v: c.share, label: pct0(c.share), c: [PAL.ink, '#555555', '#9A9A9A', PAL.white, PAL.orange][i] || PAL.gray })) }
+    { ty: 'hero', lead: true, label: '今年的票，有', big: pct0(s.cohortRecentShare), sub: '来自 2025、2026 年才来的人。' },
+    { ty: 'h', text: '每 100 票来自', note: '按投票人第一次来的年份' },
+    { ty: 'hundred', items: s.cohorts.map((c, i) => ({ k: /年/.test(c.label) ? c.label : `${c.label} 年`, v: c.share, label: pct0(c.share), c: [PAL.ink, '#555555', '#9A9A9A', PAL.white, PAL.orange][i] || PAL.gray })) }
   ]) }))
 
   // 新用户
@@ -337,7 +356,7 @@ const sitePages = computed<A26Page[]>(() => {
   const post = nc.firstType.forum_post || 0
   const other = Math.max(0, nc.n - vote - post)
   out.push(W({ id: 'newcomers', title: '新用户', blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: '今年新来的人', big: fmtInt(nc.n), unit: '位', sub: `其中 ${fmtInt(nc.posted)} 位发过帖，${fmtInt(nc.wrote)} 位发过作品。` },
+    { ty: 'hero', lead: true, label: '今年新来的人', big: fmtInt(nc.n), unit: '位', sub: `三个月内又回来的有 ${pct0(nc.returned)}，去年是 ${pct0(nc.returned2025)}。` },
     { ty: 'hbars', lead: true, items: [
       { k: '新用户', v: nc.n, label: fmtInt(nc.n), c: PAL.ink },
       { k: '发过帖', v: nc.posted, label: fmtInt(nc.posted), c: PAL.sky },
@@ -349,12 +368,12 @@ const sitePages = computed<A26Page[]>(() => {
       { k: '发帖', v: post / nc.n, label: pct0(post / nc.n), c: PAL.yellow },
       { k: '其他', v: other / nc.n, label: pct0(other / nc.n), c: PAL.ink }
     ] },
-    { ty: 'h', text: '三个月内又回来的' },
-    { ty: 'pairs', aLabel: '2025', bLabel: '2026', max: 1, items: [{ k: '回访率', a: nc.returned2025, b: nc.returned, label: `${pct0(nc.returned2025)} → ${pct0(nc.returned)}`, c: PAL.green }] },
+    { ty: 'h', text: '第一篇作品' },
     { ty: 'grid', items: [
       { v: fmtInt(fw.debutAuthors), k: '第一次署名的作者' },
-      { v: pct0(fw.debutRate), k: '第一次发的作品，30 天内被删', d: `其他作者 ${pct0(fw.otherRate)}` },
-      { v: fmtInt(fw.reposted), u: '篇', k: '删掉后又以同名重发' }
+      { v: pct0(fw.debutRate), k: '第一篇在 30 天内被删', d: `其他作者的作品 ${pct0(fw.otherRate)}` },
+      { v: fmtInt(fw.reposted), u: '篇', k: '删掉后又以同名重发' },
+      { v: `第 ${fmtInt(nc.daysToWork)} 天`, k: '新用户发出第一篇', d: '中位数' }
     ] }
   ]) }))
 
@@ -362,15 +381,12 @@ const sitePages = computed<A26Page[]>(() => {
   const fo = s.forum
   const rows = [...fo.response].sort((a, b) => b.rate - a.rate)
   const hp = argmax(fo.hours)
-  const hl = fo.hours.indexOf(Math.min(...fo.hours))
   const hourLabels = fo.hours.map((_, i) => (i === 0 ? '0 点' : [6, 12, 18, 23].includes(i) ? String(i) : ''))
   out.push(W({ id: 'forum', title: '讨论区', blocks: nn<A26Block>([
     { ty: 'hero', lead: true, label: '草稿与批判区的帖子，一周内有人回复', big: pct0(fo.critique.rate), sub: `等第一条回复的时间中位数是 ${waitPhrase(fo.critique.waitH)}。还有 ${fmtInt(fo.critique.unanswered)} 帖没人回。` },
-    rows.length > 0 && { ty: 'h', text: '各版块一周回复率', note: `${pct0(rows[rows.length - 1]!.rate)} – ${pct0(rows[0]!.rate)}` },
+    { ty: 'vbars', lead: true, ht: 170, items: fo.hours.map((v, i) => ({ v, c: i === hp ? PAL.ink : PAL.yellow })), tagAt: hp, tag: `${hp} 点发帖最多 · ${fmtInt(fo.hours[hp])} 帖`, labels: hourLabels },
+    rows.length > 0 && { ty: 'h', text: '各版块一周回复率' },
     rows.length > 0 && { ty: 'hbars', max: 1, items: rows.map(r => ({ k: shortSection(r.section), v: r.rate, label: pct0(r.rate), c: r.section.includes('草稿') ? PAL.ink : PAL.yellow })) },
-    { ty: 'h', text: '一天里的发帖' },
-    { ty: 'vbars', items: fo.hours.map((v, i) => ({ v, c: i === hp ? PAL.ink : PAL.yellow })), tagAt: hp, tag: `${hp} 点 · ${fmtInt(fo.hours[hp])} 帖`, labels: hourLabels },
-    { ty: 'grid', items: [{ v: `${hp} 点`, k: '发帖最多', d: `${fmtInt(fo.hours[hp])} 帖` }, { v: `${hl} 点`, k: '发帖最少', d: `${fmtInt(fo.hours[hl])} 帖` }] }
   ]) }))
 
   // 竞赛
@@ -378,18 +394,16 @@ const sitePages = computed<A26Page[]>(() => {
   const ce = s.contests.reduce((a, c) => a + c.entries, 0)
   if (s.contests.length) {
     out.push(W({ id: 'contests', title: '竞赛', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: `${s.contests.length} 场原创竞赛，一共`, big: fmtInt(ce), unit: '篇参赛作品' },
-      { ty: 'tl', items: s.contests.map((c, i) => ({ k: c.name || c.tag, x0: yf(c.first), x1: yf(c.last) + 1 / 365, n: `${c.entries} 篇`, c: CONTEST_C[i % CONTEST_C.length]! })), ticks: [1, 4, 7, 10, 12].map(m => ({ x: yf(`2026-${String(m).padStart(2, '0')}-01`), t: `${m} 月` })) },
-      { ty: 'h', text: '每一场' },
-      { ty: 'list', items: s.contests.map((c, i) => ({ n: String(i + 1), c: CONTEST_C[i % CONTEST_C.length], t: c.name || c.tag, s: `${c.authors} 位作者 · 评分中位数 ${signed(c.median)}`, v: `${c.entries} 篇` })) }
+      { ty: 'hero', lead: true, label: `${s.contests.length} 场原创竞赛，一共`, big: fmtInt(ce), unit: '篇', sub: '参赛作品，只算原创。' },
+      { ty: 'tl', items: s.contests.map((c, i) => ({ k: c.name || c.tag, s: `${c.authors} 位作者 · 评分中位数 ${signed(c.median)}`, x0: yf(c.first), x1: yf(c.last) + 1 / 365, n: `${c.entries} 篇`, c: CONTEST_C[i % CONTEST_C.length]! })), ticks: [1, 4, 7, 10, 12].map(m => ({ x: yf(`2026-${String(m).padStart(2, '0')}-01`), t: `${m} 月` })) },
     ]) }))
   }
 
   // 新词
   if (s.words.length) {
     out.push(W({ id: 'words', title: '新词', bg: PAL.yellow, blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '今年突然多起来的词', big: String(s.words.length), unit: '个', sub: '右边的倍数：今年用到它的作品占比，是往年的几倍。' },
-      { ty: 'words', items: s.words.map(w => ({ k: w.word, x: ratioTxt(w.ratio), s: `${w.label} · ${w.authors} 位作者用过` })) }
+      { ty: 'hero', lead: true, label: '今年突然多起来的词', big: s.words[0]!.word, text: true, sub: `${s.words[0]!.authors} 位作者写到了它，用到它的作品占比是往年的 ${ratioTxt(s.words[0]!.ratio)} 倍。` },
+      { ty: 'words', items: s.words.slice(1).map(w => ({ k: w.word, x: ratioTxt(w.ratio), s: `${w.label} · ${w.authors} 位作者用过` })) }
     ]) }))
   }
 
@@ -398,7 +412,7 @@ const sitePages = computed<A26Page[]>(() => {
   out.push(W({ id: 'links', title: '被链接最多', blocks: nn<A26Block>([
     { ty: 'hero', lead: true, label: '今年的新作里，链接了别人作品的', big: fmtInt(ci.citing), unit: '篇', sub: `占全部新作的 ${pct0(ci.citing / (ci.works || 1))}。` },
     { ty: 'h', text: '被今年新作链接最多的页面' },
-    { ty: 'list', items: ci.classics.map((c, i) => ({ n: String(i + 1), t: c.title, to: c.wid ? `/page/${c.wid}` : undefined, s: `发布于 ${c.year} 年`, v: `${c.n} 次` })) },
+    { ty: 'list', items: ci.classics.slice(0, 5).map((c, i) => ({ n: String(i + 1), t: c.title, to: c.wid ? `/page/${c.wid}` : undefined, s: `发布于 ${c.year} 年`, v: `${c.n} 次` })) },
     ci.new.length > 0 && { ty: 'h', text: '2026 年新作里被链接最多的' },
     ci.new.length > 0 && { ty: 'list', items: ci.new.map((c, i) => ({ n: String(i + 1), t: c.title, to: c.wid ? `/page/${c.wid}` : undefined, v: `${c.n} 次` })) }
   ]) }))
@@ -421,6 +435,9 @@ const sinceLine = computed(() => {
   return u.sinceApprox ? `最晚 ${u.since} 年就来了，今年至少是第 ${2026 - u.since + 1} 年。` : `${u.since} 年第一次来，今年是第 ${2026 - u.since + 1} 年。`
 })
 
+// "比 97% 的人多"：只在过半时说；99% 以上保留一位小数
+const beatTxt = (x?: number) => (x == null || x < 0.5 ? '' : x >= 0.99 ? `${(Math.floor(x * 1000) / 10).toFixed(1)}%` : `${Math.floor(x * 100)}%`)
+
 const mePages = computed<A26Page[]>(() => {
   const u = me.value
   const s = site.value
@@ -433,7 +450,9 @@ const mePages = computed<A26Page[]>(() => {
 
   out.push(P({ id: 'me-overview', title: '概览', blocks: nn<A26Block>([
     { ty: 'hero', lead: true, label: [u.name, u.since === 2026 ? '今年新来' : u.since ? `${u.since} 年${u.sinceApprox ? '或更早' : ''}起` : ''].filter(Boolean).join(' · '), big: fmtInt(ad), unit: '天活跃' },
-    dist && { ty: 'panel', lead: true, k: '全站活跃天数的中位数', v: fmtInt(dist.p50), u: '天', note: ad > dist.p90 ? `你比九成的人来得多（90 分位是 ${fmtInt(dist.p90)} 天）` : ad === dist.p50 ? '和你一样' : `90 分位是 ${fmtInt(dist.p90)} 天`, bg: PAL.green, fg: PAL.ink },
+    dist && (beatTxt(u.beatDays)
+      ? { ty: 'panel', lead: true, k: '来的天数，超过了今年来过的', v: beatTxt(u.beatDays), u: '的人', note: `中位数是 ${fmtInt(dist.p50)} 天`, bg: PAL.green, fg: PAL.ink }
+      : { ty: 'panel', lead: true, k: '全站活跃天数的中位数', v: fmtInt(dist.p50), u: '天', bg: PAL.green, fg: PAL.ink }),
     { ty: 'grid', size: 'l', items: nn([
       u.votes && { v: fmtInt(u.votes.n), k: '投票', d: `+1 占 ${pct0(u.votes.up / (u.votes.n || 1))}` },
       u.forum && { v: fmtInt(u.forum.posts), k: '发帖', d: `新开 ${fmtInt(u.forum.threads)} 帖` },
@@ -468,7 +487,10 @@ const mePages = computed<A26Page[]>(() => {
     const days = new Array(s.calendar.votes.length).fill(0) as number[]
     for (const [d, n] of u.cal) if (d >= 0 && d < days.length) days[d] = n
     const monthOf = (d: number) => Number(isoDay(start, d).slice(5, 7))
-    const months = new Set(u.cal.map(([d]) => monthOf(d))).size
+    const perMonth = new Array<number>(12).fill(0)
+    for (const [d] of u.cal) perMonth[monthOf(d) - 1] = (perMonth[monthOf(d) - 1] ?? 0) + 1
+    const months = perMonth.filter(Boolean).length
+    const bm = argmax(perMonth)
     // 最长连续段从哪个月开始
     let best = 0
     let bestStart = 0
@@ -488,7 +510,10 @@ const mePages = computed<A26Page[]>(() => {
         u.peak && { v: md(isoDay(start, u.peak.day)), k: '最忙的一天', d: `${u.peak.n} 次${u.peak.day === sitePeak ? ' · 和全站同一天' : ''}`, dot: PAL.orange },
         { v: String(months), u: '个月', k: '来过的月份' }
       ]) },
-      { ty: 'cal', days, start, hi: u.peak?.day ?? -1, color: PAL.orange }
+      { ty: 'cal', days, start, hi: u.peak?.day ?? -1, color: PAL.orange },
+      ad >= 5 && months >= 2 && { ty: 'h', text: '每个月来的天数' },
+      ad >= 5 && months >= 2 && { ty: 'vbars', ht: 130, items: perMonth.map((v, i) => ({ v, c: i === bm ? PAL.ink : PAL.orange })), tagAt: bm, tag: `${bm + 1} 月 · ${perMonth[bm]} 天`, labels: perMonth.map((_, i) => String(i + 1)) },
+      (u.reencounter || 0) > 0 && { ty: 'grid', items: [{ v: fmtInt(u.reencounter), u: '个', k: '隔 30 天以上又回去的页面' }] }
     ]) }))
   }
 
@@ -497,25 +522,43 @@ const mePages = computed<A26Page[]>(() => {
     const eras = [...(v.eras || [])].reverse()
     const eraSum = eras.reduce((a, e) => a + e[1], 0) || 1
     out.push(P({ id: 'me-votes', title: '投票', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '你投了', big: fmtInt(v.n), unit: '票', sub: `+1 有 ${fmtInt(v.up)} 票，−1 有 ${fmtInt(v.down)} 票。` },
+      { ty: 'hero', lead: true, label: '你投了', big: fmtInt(v.n), unit: '票', sub: `${v.down && v.up ? `+1 有 ${fmtInt(v.up)} 票，−1 有 ${fmtInt(v.down)} 票。` : v.up ? '全部是 +1。' : v.down ? '全部是 −1。' : ''}${beatTxt(v.beat) ? `比 ${beatTxt(v.beat)} 的投票者投得多。` : ''}` },
       v.n <= 12 && { ty: 'tokens', lead: true, items: [
         ...Array.from({ length: v.up }, () => ({ t: '+1', s: '', bg: PAL.sky, fg: PAL.ink })),
         ...Array.from({ length: v.down }, () => ({ t: '−1', s: '', bg: PAL.ink, fg: PAL.white }))
       ] },
       v.oldest && { ty: 'panel', lead: true, k: '投过的最老的作品', v: String(v.oldest.year), u: '年', note: v.oldest.title, to: `/page/${v.oldest.wid}`, bg: PAL.sky, fg: PAL.ink },
+      v.oldShare != null && { ty: 'grid', lead: true, items: nn([{ v: pct0(v.oldShare), k: '你投给往年页面' }, v.siteOldMedian != null && { v: pct0(v.siteOldMedian), k: '全站中位数' }]) },
       v.cats?.length && { ty: 'h', text: '按类别', note: '+1 票' },
       v.cats?.length && { ty: 'hbars', items: v.cats.map(([k, n], i) => ({ k: USER_CAT[k] || k, v: n, label: fmtInt(n), c: i === 0 ? PAL.ink : PAL.sky })) },
       eras.length > 0 && { ty: 'h', text: '按页面的年代', note: '你投给了哪一年的页面' },
-      eras.length > 0 && { ty: 'stack', items: eras.map(([k, n], i) => ({ k: /^\d{4}$/.test(k) ? `${k} 年` : k.replace(' 及以前', ' 年及以前'), v: n / eraSum, label: pct0(n / eraSum), c: SPECTRUM[i] || PAL.gray })) },
-      v.oldShare != null && { ty: 'grid', size: 'l', items: nn([{ v: pct0(v.oldShare), k: '你投给往年页面' }, v.siteOldMedian != null && { v: pct0(v.siteOldMedian), k: '全站中位数' }]) }
+      eras.length > 0 && { ty: 'stack', items: eras.map(([k, n], i) => ({ k: /^\d{4}$/.test(k) ? `${k} 年` : k.replace(' 及以前', ' 年及以前'), v: n / eraSum, label: pct0(n / eraSum), c: SPECTRUM[i] || PAL.gray })) }
     ]) }))
+  }
+
+  // 同好：投票最像的人、你常 +1 的作者、常 +1 你的人
+  const twin = u.votes?.twin
+  const favs = u.votes?.favAuthors || []
+  const fans = u.author?.fans || []
+  if (twin || favs.length || fans.length) {
+    const ties = (a: A26Tie[], from = 0) => a.slice(from).map((x, i) => ({ n: String(i + 1 + from), t: x.name, to: `/user/${x.wid}`, v: `${x.n} 篇` }))
+    const head: A26Block = twin
+      ? { ty: 'hero', lead: true, label: '投票最像你的人', big: twin.name, text: true, to: `/user/${twin.wid}`, sub: `今年你们给同样的 ${fmtInt(twin.n)} 篇作品投了 +1。` }
+      : favs[0]
+        ? { ty: 'hero', lead: true, label: '你 +1 最多的作者', big: favs[0].name, text: true, to: `/user/${favs[0].wid}`, sub: `今年你给 TA 的 ${fmtInt(favs[0].n)} 篇作品投了 +1。` }
+        : { ty: 'hero', lead: true, label: '给你 +1 最多的人', big: fans[0]!.name, text: true, to: `/user/${fans[0]!.wid}`, sub: `今年 TA 给你的 ${fmtInt(fans[0]!.n)} 篇作品投了 +1。` }
+    const cells = nn([
+      favs.length > (twin ? 0 : 1) && { text: twin ? '你 +1 最多的作者' : '接下来是', items: ties(favs, twin ? 0 : 1) },
+      fans.length > (twin || favs.length ? 0 : 1) && { text: twin || favs.length ? '给你 +1 最多的人' : '接下来是', items: ties(fans, twin || favs.length ? 0 : 1) }
+    ])
+    out.push({ ...P({ id: 'me-people', title: '同好', blocks: nn<A26Block>([head, cells.length > 0 && { ty: 'duo', cells }]) }), bg: PAL.pink })
   }
 
   if (u.forum) {
     const f = u.forum
     const hrs = s.forum.hours
     out.push(P({ id: 'me-forum', title: '讨论区', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '你在讨论区发了', big: fmtInt(f.posts), unit: '帖', sub: `最常在${hourPhrase(f.peakHour)}发帖。` },
+      { ty: 'hero', lead: true, label: '你在讨论区发了', big: fmtInt(f.posts), unit: '帖', sub: `最常在${hourPhrase(f.peakHour)}发帖。${beatTxt(f.beat) ? `比 ${beatTxt(f.beat)} 的发帖者发得多。` : ''}` },
       { ty: 'grid', lead: true, items: [
         { v: fmtInt(f.threads), k: '新开的帖' },
         { v: fmtInt(f.replies), u: '次', k: '被回复' },
@@ -532,10 +575,10 @@ const mePages = computed<A26Page[]>(() => {
     const k = Math.max(1, Math.ceil(e.pages / 360))
     const mark = e.maint ? `${fmtInt(e.maint)} 篇是别人的作品` : undefined
     out.push(P({ id: 'me-edits', title: '编辑', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '你编辑了', big: fmtInt(e.n), unit: '次', sub: `改了 ${fmtInt(e.pages)} 个页面${mark ? `，其中 ${mark}` : ''}。`, mark, markBg: PAL.orange },
+      { ty: 'hero', lead: true, label: '你编辑了', big: fmtInt(e.n), unit: '次', sub: `改了 ${fmtInt(e.pages)} 个页面${mark ? `，其中 ${mark}` : ''}。${beatTxt(e.beat) ? `比 ${beatTxt(e.beat)} 的编辑者改得多。` : ''}`, mark, markBg: PAL.orange },
       e.maint > 0 && { ty: 'panel', lead: true, k: '今年改过别人作品的人', v: fmtInt(s.maintenance.maintainers), u: '位', note: `一起改了 ${fmtInt(s.maintenance.works)} 篇`, bg: PAL.orange, fg: PAL.ink },
       { ty: 'h', text: '改过的页面', note: k > 1 ? `一个点是 ${k} 个页面` : '一个点是一个页面' },
-      { ty: 'dots', cols: e.pages / k <= 40 ? 20 : 28, wcols: e.pages / k <= 40 ? 30 : 40, items: Array.from({ length: Math.ceil(e.pages / k) }, (_, i) => (i < Math.round(e.maint / k) ? PAL.orange : PAL.ink)) }
+      { ty: 'dots', px: e.pages <= 60 ? 22 : e.pages <= 240 ? 14 : 10, items: Array.from({ length: Math.ceil(e.pages / k) }, (_, i) => (i < Math.round(e.maint / k) ? PAL.orange : PAL.ink)) }
     ]) }))
   }
 
@@ -549,22 +592,16 @@ const mePages = computed<A26Page[]>(() => {
       { ty: 'grid', lead: true, items: nn([
         { v: fmtInt(sup), k: '给你投 +1 的人' },
         a.supNewShare != null && { v: pct0(a.supNewShare), k: '其中今年的新用户', d: `${fmtInt(newN)} 位`, dot: PAL.orange },
-        { v: fmtInt(a.citedBy), u: '次', k: '被别人的新作链接' },
+        a.citedBy > 0 && { v: fmtInt(a.citedBy), u: '次', k: '被别人的新作链接' },
         a.top[0] && { v: signed(a.top[0].rating), k: '最高分' }
       ]) },
       sup > 0 && { ty: 'h', text: `给你投 +1 的 ${fmtInt(sup)} 人`, note: k > 1 ? `一个点是 ${k} 人` : '一个点是一个人' },
-      sup > 0 && { ty: 'dots', cols: 28, wcols: 40, items: Array.from({ length: Math.ceil(sup / k) }, (_, i) => (i < Math.round(newN / k) ? PAL.orange : PAL.ink)) },
+      sup > 0 && { ty: 'dots', px: sup <= 60 ? 22 : sup <= 240 ? 14 : 10, items: Array.from({ length: Math.ceil(sup / k) }, (_, i) => (i < Math.round(newN / k) ? PAL.orange : PAL.ink)) },
       a.top.length > 0 && { ty: 'h', text: '你的作品', note: '在站，按分数' },
       a.top.length > 0 && { ty: 'list', items: a.top.map((w, i) => ({ n: String(i + 1), c: PAL.ink, t: w.title, to: `/page/${w.wid}`, s: kindLabel(w.kind), v: signed(w.rating) })) }
     ]) }))
   }
 
-  if ((u.reencounter || 0) > 0) {
-    out.push(P({ id: 'me-reenc', title: '重逢', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '隔了 30 天以上，你又回到了', big: fmtInt(u.reencounter), unit: '个页面', sub: '回去发帖，或者修改它。' },
-      s.userDist && { ty: 'panel', lead: true, k: '今年也这样做过的人', v: fmtInt(s.userDist.reencounterUsers), u: '位', bg: PAL.violet, fg: PAL.ink }
-    ]) }))
-  }
   return out
 })
 
@@ -579,16 +616,7 @@ const pages = computed<A26Page[]>(() => {
 })
 
 const summary = computed(() => {
-  const u = me.value
   const s = site.value
-  if (u) {
-    return nn([
-      u.activeDays != null && { k: '活跃', v: `${u.activeDays} 天`, bg: PAL.green },
-      u.votes && { k: '投票', v: fmtInt(u.votes.n), bg: PAL.sky },
-      u.forum && { k: '发帖', v: fmtInt(u.forum.posts), bg: PAL.yellow },
-      u.author ? { k: '为你 +1 的人', v: fmtInt(u.author.supporters), bg: PAL.orange } : u.edits && { k: '编辑', v: fmtInt(u.edits.n), bg: PAL.orange }
-    ])
-  }
   if (!s) return []
   return [
     { k: '在站新作', v: fmtInt(liveTotal.value), bg: PAL.green },
@@ -598,28 +626,79 @@ const summary = computed(() => {
   ]
 })
 
+// ---------- 分享图 ----------
+const cardUrl = ref('')
+const canShare = ref(false)
+let cardBlob: Blob | null = null
+let cardSeq = 0
+
+function cardData(u: A26User): A26CardData {
+  const days = new Array(site.value?.calendar.votes.length || 0).fill(0) as number[]
+  for (const [d, n] of u.cal || []) if (d >= 0 && d < days.length) days[d] = n
+  const top = u.author?.top[0]
+  const fav = u.votes?.favAuthors?.[0]
+  return {
+    name: u.name,
+    since: !u.since ? '' : u.since === 2026 ? '今年第一次来' : `${u.since} 年${u.sinceApprox ? '或更早' : ''}就来了`,
+    days,
+    peak: u.peak?.day ?? -1,
+    activeDays: u.activeDays || 0,
+    stats: nn([
+      u.votes && { k: '投票', v: fmtInt(u.votes.n) },
+      u.forum && { k: '发帖', v: fmtInt(u.forum.posts) },
+      u.edits && { k: '编辑', v: fmtInt(u.edits.n) },
+      u.author && { k: '署名作品', v: fmtInt(u.author.works) }
+    ]),
+    line: top ? { k: `今年分数最高的作品 ${signed(top.rating)}`, v: top.title } : fav ? { k: '+1 最多的作者', v: fav.name } : null,
+    url: `${window.location.host}/annual2026`
+  }
+}
+
+async function buildCard() {
+  const u = me.value
+  const seq = ++cardSeq
+  if (cardUrl.value) { URL.revokeObjectURL(cardUrl.value); cardUrl.value = '' }
+  cardBlob = null
+  if (!u) return
+  // canvas 不会自动触发字体下载，要先等页面字体就绪
+  await Promise.allSettled([document.fonts.load('900 100px "A26 Inter"', '2026'), document.fonts.load('900 100px "A26 Display"', '年度总结')])
+  const cv = document.createElement('canvas')
+  cv.width = A26_CARD_W
+  cv.height = A26_CARD_H
+  const ctx = cv.getContext('2d')
+  if (!ctx || seq !== cardSeq) return
+  drawAnnual2026Card(ctx, cardData(u))
+  const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'))
+  if (!blob || seq !== cardSeq) return
+  cardBlob = blob
+  cardUrl.value = URL.createObjectURL(blob)
+}
+
+async function shareCard() {
+  if (!cardBlob || !me.value) return
+  const file = new File([cardBlob], `SCP-CN-2026-${me.value.name}.png`, { type: 'image/png' })
+  try { await navigator.share({ files: [file] }) } catch { /* 用户取消分享 */ }
+}
+watch(me, () => { if (import.meta.client) buildCard() })
+
 // ---------- 翻页与定位 ----------
 const deckRef = ref<HTMLElement | null>(null)
 const active = ref(0)
 const indexOpen = ref(false)
 const copied = ref(false)
 const cur = computed(() => pages.value[active.value] || pages.value[0]!)
-let io: IntersectionObserver | null = null
+let raf = 0
 
-function collect() {
-  const deck = deckRef.value
-  if (!deck) return
-  io?.disconnect()
-  // 以视口顶部 12% 的窄带判定"当前页"：页眉的颜色始终和它下面的页面一致
-  io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue
-      const i = pages.value.findIndex(p => p.id === (e.target as HTMLElement).id)
-      if (i >= 0) active.value = i
-    }
-  }, { root: deck, rootMargin: '0px 0px -88% 0px', threshold: 0 })
-  deck.querySelectorAll<HTMLElement>('[data-slide]').forEach(el => io!.observe(el))
+// 当前页 = 顶边已经越过页眉中线的最后一页。
+// 不用 IntersectionObserver：页面首尾相接，上一页的底边贴着视口顶部时也会被报为"相交"，往回翻会多跳一页。
+function syncActive() {
+  raf = 0
+  const top = (deckRef.value?.scrollTop || 0) + 24
+  let k = 0
+  deckRef.value?.querySelectorAll<HTMLElement>('[data-slide]').forEach((el, i) => { if (el.offsetTop <= top) k = i })
+  active.value = k
 }
+function onScroll() { if (!raf) raf = requestAnimationFrame(syncActive) }
 
 function go(i: number) {
   const deck = deckRef.value
@@ -643,7 +722,7 @@ async function loadUser(wid: number, jump: boolean) {
     url.searchParams.set('u', String(wid))
     window.history.replaceState(window.history.state, '', url.toString())
     await nextTick()
-    collect()
+    syncActive()
     if (jump) goId(mePages.value[0]?.id || 'you')
   } catch (e: any) {
     const status = e?.response?.status ?? e?.statusCode
@@ -672,8 +751,16 @@ async function copyLink() {
   }
 }
 
+// ← → 翻页；上下键和空格留给页内滚动
 function onKey(ev: KeyboardEvent) {
-  if (ev.key === 'Escape' && indexOpen.value) indexOpen.value = false
+  if (indexOpen.value) {
+    if (ev.key === 'Escape') indexOpen.value = false
+    return
+  }
+  if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return
+  if ((ev.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return
+  if (ev.key === 'ArrowRight') { ev.preventDefault(); go(active.value + 1) }
+  else if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(active.value - 1) }
 }
 
 watch(active, (i) => {
@@ -683,12 +770,14 @@ watch(active, (i) => {
   url.hash = i === 0 ? '' : p.id
   window.history.replaceState(window.history.state, '', url.toString())
 })
-watch(() => pages.value.map(p => p.id).join(','), async () => { await nextTick(); collect() })
+watch(() => pages.value.map(p => p.id).join(','), async () => { await nextTick(); syncActive() })
 
 onMounted(async () => {
   await nextTick()
-  collect()
+  syncActive()
   window.addEventListener('keydown', onKey)
+  deckRef.value?.focus({ preventScroll: true }) // 让上下键、空格直接滚动页面
+  try { canShare.value = window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) } catch { canShare.value = false }
   const u = new URL(window.location.href).searchParams.get('u')
   const hash = window.location.hash.slice(1)
   if (u && /^\d+$/.test(u)) await loadUser(Number(u), false)
@@ -698,7 +787,7 @@ onMounted(async () => {
     if (el && deckRef.value) deckRef.value.scrollTop = el.offsetTop
   }
 })
-onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', onKey) })
+onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUrl.value); cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey) })
 </script>
 
 <style>
@@ -741,7 +830,7 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-hd-idx .num { opacity: .65; font-weight: 700; }
 .a26-hd-idx:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 
-.a26-deck { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y proximity; overscroll-behavior: contain; }
+.a26-deck { outline: none; position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y proximity; overscroll-behavior: contain; }
 .a26-pg { position: relative; box-sizing: border-box; min-height: 100svh; padding: 76px 0 80px; background: var(--bg); color: var(--fg); scroll-snap-align: start; overflow-x: clip; }
 .pg-in { --gut: 20px; }
 .pg-main { margin-top: 40px; }
@@ -759,12 +848,12 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .a26-pg.k-cover { display: flex; }
 .cv { flex: 1; display: flex; flex-direction: column; padding: 0 24px; }
 .cv-k { margin: 0; font-family: var(--a26-disp); font-size: 18px; font-weight: 900; }
-.cv-year { margin: 0; display: flex; font-weight: 900; font-size: clamp(120px, 38vw, 150px); line-height: .95; letter-spacing: -.06em; }
+.cv-year { margin: 0; display: flex; font-weight: 900; font-size: clamp(110px, 36.5vw, 150px); line-height: .95; letter-spacing: -.06em; }
 .cv-year span { display: inline-block; animation: a26-digit .9s var(--a26-ease) both; animation-delay: calc(var(--i) * 80ms + 60ms); }
 @keyframes a26-digit { from { opacity: 0; transform: translateY(.3em); } to { opacity: 1; transform: none; } }
 .cv-sub { margin: 4px 0 0; font-family: var(--a26-disp); font-size: 34px; font-weight: 900; animation: a26-up .7s var(--a26-ease) .4s both; }
 .cv-waffle { margin: 28px 0 0; }
-.wf { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; }
+.wf { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; }
 .wf i { aspect-ratio: 1; border-radius: 2px; animation: a26-tile .5s var(--a26-ease) both; animation-delay: calc(var(--i) * 3ms + 450ms); }
 @keyframes a26-tile { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
 .cv-waffle figcaption { margin-top: 10px; font-size: 12px; font-weight: 700; opacity: .75; }
@@ -783,13 +872,17 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
 .bn-sub { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.7; }
 
 /* 结尾 */
-.end { padding: 24px 20px 0; max-width: 760px; margin: 0 auto; }
+.fin { padding: 24px 20px 0; max-width: 760px; margin: 0 auto; }
 .end-t { margin: 0; font-family: var(--a26-disp); font-size: 46px; font-weight: 900; line-height: 1.15; }
 .end-cards { margin-top: 28px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .end-cards > div { color: #0e0e0e; border-radius: 18px; padding: 16px; }
 .end-cards .k { font-size: 12px; font-weight: 700; }
 .end-cards .v { margin-top: 2px; font-weight: 900; font-size: 28px; }
 .end-actions { margin-top: 32px; display: flex; flex-direction: column; gap: 6px; }
+.end-card { margin: 24px 0 0; aspect-ratio: 3 / 4; background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .35); }
+.end-card img { display: block; width: 100%; height: 100%; }
+.a26 .pill.off { opacity: .5; pointer-events: none; }
+.a26 a.txtbtn { display: inline-flex; align-items: center; justify-content: center; }
 .end-note { margin-top: 28px; border-top: 2px solid rgba(255, 255, 255, .4); padding-top: 14px; font-size: 12px; line-height: 1.8; opacity: .8; }
 .end-note p { margin: 0; }
 .end-note .b { margin-bottom: 6px; font-weight: 900; }
@@ -825,7 +918,7 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
   .cv-year { font-size: clamp(150px, 16vw, 250px); }
   .cv-sub { font-size: 44px; }
   .cv-waffle { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
-  .wf { grid-template-columns: repeat(22, minmax(0, 1fr)); gap: 4px; }
+  .wf { grid-template-columns: repeat(var(--wcols), minmax(0, 1fr)); gap: 4px; }
   .wf i { border-radius: 3px; }
   .cv-actions { grid-column: 1; grid-row: 2; align-self: start; flex-direction: row; margin-top: 0; padding-top: 40px; }
 
@@ -835,11 +928,14 @@ onBeforeUnmount(() => { io?.disconnect(); window.removeEventListener('keydown', 
   .bn-name { font-size: 48px; }
   .bn-sub { font-size: 19px; }
 
-  .end { padding-top: 0; }
+  .fin { padding-top: 0; }
   .end-t { font-size: 72px; }
   .end-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .end-cards .v { font-size: 34px; }
-  .end-actions { flex-direction: row; align-items: center; gap: 18px; }
+  .end-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+  .fin.has-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; column-gap: clamp(56px, 7vw, 112px); width: 100%; max-width: 1168px; box-sizing: border-box; }
+  .fin.has-card .end-card { grid-column: 2; grid-row: 1 / span 3; margin: 0; height: min(76vh, 800px); }
+  .fin.has-card .end-t { align-self: end; }
 
   .a26-ix-in { padding: 0 40px 56px; }
   .a26-ix-head { height: 72px; font-size: 24px; }
