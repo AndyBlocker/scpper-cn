@@ -1,6 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { Logger } from '../../utils/Logger.js';
 import { SIMPLE_PAGE_THRESHOLD } from '../../config/RateLimitConfig.js';
+import { normalizeTitle } from './versionRules.js';
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -353,7 +354,7 @@ export class DirtyQueueStore {
   private checkMetadataChanges(currentVersion: any, staging: any): string[] {
     const changes: string[] = [];
     
-    if (currentVersion.title !== staging.title) {
+    if (normalizeTitle(currentVersion.title) !== normalizeTitle(staging.title)) {
       changes.push('title_changed');
     }
     
