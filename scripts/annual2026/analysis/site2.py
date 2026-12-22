@@ -31,7 +31,7 @@ res['live_works_yoy'] = live
 # ---- (a) forum response coverage ----
 f26 = f.copy()
 first_ts = f26.groupby('thread_id').ts_local.min()
-th = f26.sort_values('ts_local').groupby('thread_id').first()[['ts_local', 'author_wid', 'cat']]
+th = f26.sort_values(['ts_local', 'post_id']).groupby('thread_id').first()[['ts_local', 'author_wid', 'cat']]
 th = th[P26(th.ts_local)]
 others = f26.merge(th[['author_wid']].rename(columns={'author_wid': 'op'}), left_on='thread_id', right_index=True)
 others = others[others.author_wid != others.op]

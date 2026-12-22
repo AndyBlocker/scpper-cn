@@ -61,10 +61,10 @@ res['u_mind_changes'] = dict(users=int(len(ch)), users_3plus=int((ch >= 3).sum()
 f26 = f[P26(f.ts_local)].copy()
 f26['uid'] = f26.author_wid.map(wid2uid)
 posts = f26.groupby('uid').size()
-th = f.sort_values('ts_local').groupby('thread_id').first()[['ts_local', 'author_wid']]
+th = f.sort_values(['ts_local', 'post_id']).groupby('thread_id').first()[['ts_local', 'author_wid']]
 fo = f.merge(th[['author_wid']].rename(columns={'author_wid': 'op'}), left_on='thread_id', right_index=True)
 fo = fo[(fo.author_wid != fo.op)]
-first_resp = fo.sort_values('ts_local').groupby('thread_id').first()
+first_resp = fo.sort_values(['ts_local', 'post_id']).groupby('thread_id').first()
 first_resp = first_resp[P26(first_resp.ts_local)]
 fr = first_resp.author_wid.map(wid2uid).value_counts()
 par = f.set_index('post_id').author_wid

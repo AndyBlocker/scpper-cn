@@ -212,10 +212,10 @@ cal = pd.concat([vv[vv.dir != 0][['uid', 'di']], ff[['uid', 'di']], rr[['uid', '
 calc = cal.groupby(['uid', 'di']).size()
 
 # forum: first responses & replies received
-th = f.sort_values('ts_local').groupby('thread_id').first()[['ts_local', 'author_wid']]
+th = f.sort_values(['ts_local', 'post_id']).groupby('thread_id').first()[['ts_local', 'author_wid']]
 fo = f.merge(th[['author_wid']].rename(columns={'author_wid': 'op'}), left_on='thread_id', right_index=True)
 fo = fo[fo.author_wid != fo.op]
-first_resp = fo.sort_values('ts_local').groupby('thread_id').first()
+first_resp = fo.sort_values(['ts_local', 'post_id']).groupby('thread_id').first()
 first_resp = first_resp[P26(first_resp.ts_local)]
 fresp = first_resp.author_wid.map(wid2uid).dropna().astype(int).value_counts()
 par = f.set_index('post_id').author_wid

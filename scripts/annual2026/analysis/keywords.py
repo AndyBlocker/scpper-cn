@@ -100,7 +100,7 @@ def site_works(P):
                 au[k].update(P.creators.get(pid, ()))
         rows = [(k, x, zscore(x, len(g), df[k] - x, n - len(g))) for k, x in a.items()
                 if k in ok and k not in FORMAT and not k.isascii() and x >= max(5, .04 * len(g)) and len(au[k]) >= 5]
-        rows.sort(key=lambda r: -r[2])
+        rows.sort(key=lambda r: (-r[2], r[0]))
         cats.append(dict(cat=c, n=len(g), words=[[k, int(x)] for k, x, _ in dedupe(rows, 12)]))
     return dict(n=n, wall=[[k, int(x)] for k, x in dedupe(wall, 40)], cats=cats)
 
@@ -126,7 +126,7 @@ def site_posts(p):
         base = np.mean([by[y][0].get(w, 0) / by[y][1] for y in range(2021, Y)])
         if x / n >= 2 * base:
             rows.append((w, x, x / n / max(base, 1e-6)))
-    rows.sort(key=lambda r: -r[1])
+    rows.sort(key=lambda r: (-r[1], r[0]))
     top = rows[0][0]
     cur = p[yy == Y]
     mm = ts[yy == Y].str[5:7].astype(int)
@@ -137,7 +137,7 @@ def site_posts(p):
         r = [(w, x, zscore(x, na, b.get(w, 0), nb)) for w, x in a.items() if x >= 14 and w not in SITE_SKIP and post_ok(w, pos)]
         # 短词如果大多来自某个更长的词（部门、毁灭 ← 部门毁灭），只留长的
         r = [q for q in r if not any(q[0] in o[0] and q[0] != o[0] and o[1] >= .35 * q[1] for o in r)]
-        r.sort(key=lambda q: -q[2])
+        r.sort(key=lambda q: (-q[2], q[0]))
         months.append([[w, int(x), round(float(z), 1)] for w, x, z in dedupe(r, 8)])
     return dict(people=n, posts=int(len(cur)), wall=[[w, int(x), round(float(q), 1)] for w, x, q in dedupe(rows, 45)],
                 top=dict(word=top, n=int(now[top]), byYear=[[y, round(by[y][0].get(top, 0) / by[y][1], 4)] for y in range(2021, Y + 1)]), months=months)
@@ -160,7 +160,7 @@ def user_posts(p):
             lift = (x / n) / ((df[w] - x + .5) / (len(ref) - n + 1))
             if lift >= 3:
                 rows.append((w, x, x * np.log(lift)))
-        rows.sort(key=lambda r: -r[2])
+        rows.sort(key=lambda r: (-r[2], r[0]))
         if len(rows) >= 5:
             res[int(u)] = dict(n=n, items=[[w, int(x)] for w, x, _ in dedupe(rows, 18)])
     return res
@@ -190,7 +190,7 @@ def user_works(P, wid):
             idf = np.log(len(w) / (df[k] - d[k] + 1))
             if idf >= 1.8:
                 rows.append((k, x, d[k], sum(np.log1p(t[k]) for t in ts if k in t) * idf))
-        rows.sort(key=lambda r: -r[3])
+        rows.sort(key=lambda r: (-r[3], r[0]))
         if u in wid and len(rows) >= 5:
             res[int(wid[u])] = dict(n=len(ts), transl=not orig, items=[[k, int(x), int(c)] for k, x, c, _ in dedupe(rows, 18)])
     return res
