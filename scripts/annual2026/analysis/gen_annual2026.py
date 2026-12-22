@@ -92,6 +92,8 @@ for tag, g in ce.groupby('ctags'):
 contests.sort(key=lambda x: x['first'])
 fr = site2['forum_response']
 buzz = {x['gram']: x for x in M['buzzwords']['top']}
+KW_SITE = json.load(open(os.path.join(OUT, 'kw', 'kw_site.json')))
+KW_USER = json.load(open(os.path.join(OUT, 'kw', 'kw_user.json')))
 CIT = ver['citations_clean']
 DEB = ver['debut_30d_deletion']
 RET = ver['newcomer_retention']
@@ -389,11 +391,13 @@ for uid in users_all:
         g = cg.get(uid)
         if g is not None: nc['daysToWork'] = int((g.pub_local.min() - fl).days)
         o['newcomer'] = nc
+    if str(wid) in KW_USER: o['kw'] = KW_USER[str(wid)]
     with open(os.path.join(DEST, 'users', f'{wid}.json'), 'w') as fh:
         json.dump(o, fh, ensure_ascii=False, separators=(',', ':'))
     written += 1
 
 SITE['userCount'] = written
+SITE['kw'] = KW_SITE
 json.dump(SITE, open(os.path.join(DEST, 'site.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump(dict(year=2026, asOf=AS_OF, demo=True, userCount=written, generatedAt=pd.Timestamp.now().isoformat()),
           open(os.path.join(DEST, 'meta.json'), 'w'), ensure_ascii=False)

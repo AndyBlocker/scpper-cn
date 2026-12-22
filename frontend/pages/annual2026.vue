@@ -30,11 +30,11 @@
           <!-- 封面 -->
           <div v-if="pg.kind === 'cover'" class="cv">
             <div class="cv-text">
-              <p class="cv-k">SCP 中文站</p>
+              <p class="cv-k">SCP 中文站年度总结</p>
               <h1 class="cv-year num" aria-label="2026">
                 <span v-for="(ch, i) in '2026'" :key="i" :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
               </h1>
-              <p class="cv-sub">年度总结</p>
+              <p class="cv-sub">关键词</p>
             </div>
             <figure class="cv-waffle">
               <div class="wf" :style="{ '--cols': waffle.cols, '--wcols': waffle.wcols }" aria-hidden="true">
@@ -92,7 +92,7 @@
             </div>
             <div class="end-note">
               <p class="b">口径说明</p>
-              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。“在站”指截至统计日仍未删除。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。</p>
+              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。“在站”指截至统计日仍未删除。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只算在站原创，去掉了虚词、代码和用户名。</p>
             </div>
           </div>
 
@@ -160,6 +160,10 @@ const pct0 = (x?: number | null) => fmtPct(x ?? null, 0)
 const signed = (n?: number | null) => (n == null ? '–' : `${n >= 0 ? '+' : '−'}${fmtInt(Math.abs(n))}`)
 const authorLine = (w: A26Work) => w.authors.map(a => a.name).join('、')
 const kindLabel = (k: string) => (k === 'original' ? '原创' : k === 'translation' ? '翻译' : k)
+// 个人关键词按次数从多到少排，主词和词墙里最大的词保持一致
+function byCount<T extends [string, number, ...number[]]>(items?: T[]): T[] {
+  return [...(items || [])].sort((x, y) => y[1] - x[1])
+}
 const argmax = (a: number[]) => a.reduce((bi, v, i) => (v > (a[bi] ?? -Infinity) ? i : bi), 0)
 const dayIndex = (start: string, iso: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 864e5)
 const md = (iso: string) => { const [, m, d] = iso.split('-').map(Number); return `${m}/${d}` }
@@ -401,11 +405,44 @@ const sitePages = computed<A26Page[]>(() => {
     ]) }))
   }
 
+  // 作品关键词
+  const kw = s.kw
+  const w0 = kw?.works.wall[0]
+  if (kw && w0) {
+    out.push(W({ id: 'kw-works', title: '作品关键词', bg: PAL.sky, blocks: nn<A26Block>([
+      { ty: 'hero', lead: true, label: `今年 ${fmtInt(kw.works.n)} 篇在站原创里，有 ${pct0(w0[1] / kw.works.n)} 写到了`, big: w0[0], text: true },
+      { ty: 'hundred', lead: true, items: [
+        { k: `写到“${w0[0]}”`, v: w0[1], label: `${fmtInt(w0[1])} 篇`, c: PAL.ink },
+        { k: '没写到', v: kw.works.n - w0[1], label: `${fmtInt(kw.works.n - w0[1])} 篇`, c: PAL.white }
+      ] },
+      { ty: 'h', text: '原创作品里的词', note: '数字是写到它的篇数' },
+      { ty: 'wall', items: kw.works.wall.slice(0, 26).map(([k, n]) => ({ k, n })) },
+      { ty: 'h', text: '各类作品更爱用的词', note: '和其他类别相比' },
+      { ty: 'kwrows', items: kw.works.cats.filter(c => c.words.length >= 3).map(c => ({ k: CAT_SHORT[c.cat] || c.cat, c: CAT_COLORS[c.cat] || PAL.gray, words: c.words.slice(0, 7).map(w => w[0]) })) }
+    ]) }))
+  }
+
   // 新词
   if (s.words.length) {
     out.push(W({ id: 'words', title: '新词', bg: PAL.yellow, blocks: nn<A26Block>([
       { ty: 'hero', lead: true, label: '今年突然多起来的词', big: s.words[0]!.word, text: true, sub: `${s.words[0]!.authors} 位作者写到了它，用到它的作品占比是往年的 ${ratioTxt(s.words[0]!.ratio)} 倍。` },
       { ty: 'words', items: s.words.slice(1).map(w => ({ k: w.word, x: ratioTxt(w.ratio), s: `${w.label} · ${w.authors} 位作者用过` })) }
+    ]) }))
+  }
+
+  // 评论关键词
+  if (kw && kw.posts.wall.length) {
+    const p = kw.posts
+    const ys = p.top.byYear
+    const last = ys.length - 1
+    out.push(W({ id: 'kw-posts', title: '评论关键词', bg: PAL.green, blocks: nn<A26Block>([
+      { ty: 'hero', lead: true, label: '今年的评论里，越来越多人提到', big: p.top.word, text: true, sub: `${fmtInt(p.top.n)} 人提到过，占发帖者的 ${fmtPct(ys[last]![1])}，${ys[0]![0]} 年只有 ${fmtPct(ys[0]![1])}。` },
+      { ty: 'h', lead: true, text: `每年提到 ${p.top.word} 的发帖者占比` },
+      { ty: 'vbars', lead: true, ht: 170, items: ys.map((y, i) => ({ v: y[1] * 100, c: i === last ? PAL.ink : PAL.white })), tagAt: last, tag: fmtPct(ys[last]![1]), labels: ys.map(y => String(y[0])) },
+      { ty: 'h', text: '今年明显变多的词', note: '数字是提到它的人数' },
+      { ty: 'wall', items: p.wall.filter(w => w[0] !== p.top.word).slice(0, 26).map(([k, n]) => ({ k, n })) },
+      { ty: 'h', text: '每个月的关键词' },
+      { ty: 'kwrows', items: p.months.map((m, i) => ({ k: `${i + 1} 月`, c: PAL.white, words: m.slice(0, 3).map(w => w[0]) })).filter(r => r.words.length) }
     ]) }))
   }
 
@@ -572,6 +609,16 @@ const mePages = computed<A26Page[]>(() => {
     ]) }))
   }
 
+  const kp = u.kw?.posts
+  const kpItems = byCount(kp?.items)
+  if (kp && kpItems[0]) {
+    out.push({ ...P({ id: 'me-kw-posts', title: '评论关键词', blocks: nn<A26Block>([
+      { ty: 'hero', lead: true, label: '你在评论里比别人更常提到', big: kpItems[0][0], text: true, sub: `今年有 ${fmtInt(kpItems[0][1])} 帖写到了它。` },
+      { ty: 'h', text: '你评论里的词', note: '数字是写到它的帖数' },
+      { ty: 'wall', items: kpItems.map(([k, n]) => ({ k, n })) }
+    ]) }), bg: PAL.yellow })
+  }
+
   if (u.edits) {
     const e = u.edits
     const k = Math.max(1, Math.ceil(e.pages / 360))
@@ -604,6 +651,18 @@ const mePages = computed<A26Page[]>(() => {
     ]) }))
   }
 
+  const kwk = u.kw?.works
+  const kwkItems = byCount(kwk?.items)
+  if (kwk && kwkItems[0]) {
+    const [k0, n0, d0] = kwkItems[0]
+    const what = kwk.transl ? '翻译' : '原创'
+    out.push({ ...P({ id: 'me-kw-works', title: '作品关键词', blocks: nn<A26Block>([
+      { ty: 'hero', lead: true, label: `你今年的${what}里反复出现的词`, big: k0, text: true, sub: kwk.n > 1 ? `在 ${fmtInt(d0)} 篇里一共出现了 ${fmtInt(n0)} 次。` : `一篇里出现了 ${fmtInt(n0)} 次。` },
+      { ty: 'h', text: `你 ${fmtInt(kwk.n)} 篇${what}里的词`, note: '数字是出现次数' },
+      { ty: 'wall', items: kwkItems.map(([k, n]) => ({ k, n })) }
+    ]) }), bg: PAL.sky })
+  }
+
   return out
 })
 
@@ -634,6 +693,15 @@ const canShare = ref(false)
 let cardBlob: Blob | null = null
 let cardSeq = 0
 
+// 分享图上的词：作品和评论轮流取，最多 5 个
+function cardWords(u: A26User): string[] {
+  const a = byCount(u.kw?.works?.items).map(x => x[0])
+  const b = byCount(u.kw?.posts?.items).map(x => x[0])
+  const out: string[] = []
+  for (let i = 0; i < 5; i++) for (const w of [a[i], b[i]]) if (w && !out.includes(w)) out.push(w)
+  return out.slice(0, 5)
+}
+
 function cardData(u: A26User): A26CardData {
   const days = new Array(site.value?.calendar.votes.length || 0).fill(0) as number[]
   for (const [d, n] of u.cal || []) if (d >= 0 && d < days.length) days[d] = n
@@ -651,6 +719,7 @@ function cardData(u: A26User): A26CardData {
       u.edits && { k: '编辑', v: fmtInt(u.edits.n) },
       u.author && { k: '署名作品', v: fmtInt(u.author.works) }
     ]),
+    words: cardWords(u),
     line: top ? { k: `今年分数最高的作品 ${signed(top.rating)}`, v: top.title } : fav ? { k: '+1 最多的作者', v: fav.name } : null,
     url: `${window.location.host}/annual2026`
   }
@@ -663,13 +732,14 @@ async function buildCard() {
   cardBlob = null
   if (!u) return
   // canvas 不会自动触发字体下载，要先等页面字体就绪
-  await Promise.allSettled([document.fonts.load('900 100px "A26 Inter"', '2026'), document.fonts.load('900 100px "A26 Display"', '年度总结')])
+  const data = cardData(u)
+  await Promise.allSettled([document.fonts.load('900 100px "A26 Inter"', '2026'), document.fonts.load('900 100px "A26 Display"', `年度关键词${data.name}${data.words.join('')}${data.line?.v || ''}`)])
   const cv = document.createElement('canvas')
   cv.width = A26_CARD_W
   cv.height = A26_CARD_H
   const ctx = cv.getContext('2d')
   if (!ctx || seq !== cardSeq) return
-  drawAnnual2026Card(ctx, cardData(u))
+  drawAnnual2026Card(ctx, data)
   const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'))
   if (!blob || seq !== cardSeq) return
   cardBlob = blob
@@ -793,6 +863,8 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 </script>
 
 <style>
+@import '~/assets/annual2026/display-ext.css';
+
 @font-face {
   font-family: 'A26 Inter';
   src: url('~/assets/annual2026/inter-latin-wght.woff2') format('woff2');

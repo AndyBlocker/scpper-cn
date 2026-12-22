@@ -30,5 +30,11 @@ q "select pv.\"pageId\" src_page_id, pr.\"linkType\" lt, pr.\"targetPath\" targe
 q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + interval '8 hour')::int y, regexp_replace(coalesce(pv.\"textContent\",''), '[^一-鿿]+', ' ', 'g') han
 from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and pv.tags @> array['原创'] and pv.tags && array['scp','故事','goi格式','wanderers','文章']
  and p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END'" | gzip -1 > orig_text.csv.gz & P9=$!
-for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9; do wait $p; done
+# 关键词分析用的原文：2021 年起的原创（作对照）+ 今年的翻译；2021 年起的评论
+q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + interval '8 hour')::int y, (pv.tags @> array['原创'])::int orig, left(pv.\"textContent\", 60000) txt
+from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and coalesce(pv.\"textContent\",'')<>'' and pv.tags && array['scp','故事','goi格式','wanderers','艺术作品','文章']
+ and p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END' and (pv.tags @> array['原创'] or p.\"firstPublishedAt\" >= '2025-12-31 16:00')" | gzip -1 > works_text.csv.gz & P10=$!
+q "select fp.id post_id, fp.\"createdByWikidotId\" author_wid, (fp.\"createdAt\" + interval '8 hour') ts_local, t.\"pageId\" thread_page_id, fp.\"textHtml\" html
+from \"ForumPost\" fp join \"ForumThread\" t on t.id=fp.\"threadId\" where not fp.\"isDeleted\" and fp.\"createdByType\"='user' and fp.\"createdAt\" >= '2020-12-31 16:00' and fp.\"createdAt\" + interval '8 hour' < '$END'" | gzip -1 > posts_text.csv.gz & P11=$!
+for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11; do wait $p; done
 ls -la; echo EXPORT_DONE

@@ -12,6 +12,8 @@ export interface A26CardData {
   activeDays: number
   stats: A26CardStat[]
   line: { k: string; v: string } | null
+  /** 关键词，没有就不画这一行 */
+  words: string[]
   url: string
 }
 
@@ -285,7 +287,7 @@ export function drawAnnual2026Card(
 
     const titleX = drawYear(margin, y, 550, headerHeight) + 28
     textBox('SCP 中文站', margin + titleX, y + 12, width - titleX, 34, 30, 22, 'heading')
-    textBox('年度总结', margin + titleX, y + 58, width - titleX, 44, 40, 26, 'heading')
+    textBox('年度关键词', margin + titleX, y + 58, width - titleX, 44, 40, 26, 'heading')
 
     y += headerHeight + 40
 
@@ -315,6 +317,8 @@ export function drawAnnual2026Card(
     const stats = d.stats.slice(0, 4)
     const tileHeight = stats.length > 0 ? 132 : 0
     const factHeight = d.line ? 90 : 0
+    const words = d.words.join('  ')
+    const wordsHeight = words ? 98 : 0
     const footerHeight = 28
     const footerY = A26_CARD_H - margin - footerHeight
 
@@ -322,7 +326,8 @@ export function drawAnnual2026Card(
     const lowerHeight =
       gap +
       (tileHeight > 0 ? tileHeight + gap : 0) +
-      (factHeight > 0 ? factHeight + gap : 0)
+      (factHeight > 0 ? factHeight + gap : 0) +
+      (wordsHeight > 0 ? wordsHeight + gap : 0)
     const flexibleHeight = footerY - y - lowerHeight
     const heroHeight = flexibleHeight * 0.25
     const calendarHeight = flexibleHeight - heroHeight
@@ -449,6 +454,13 @@ export function drawAnnual2026Card(
       }
 
       y += tileHeight
+    }
+
+    if (words) {
+      y += gap
+      textBox('关键词', margin, y, width, 27, 24, 16, 'small')
+      textBox(words, margin, y + 37, width, 61, 54, 26, 'heading', COLORS.yellow)
+      y += wordsHeight
     }
 
     if (d.line) {

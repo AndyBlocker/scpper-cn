@@ -1,5 +1,5 @@
 #!/bin/bash
-# 用法：run_analysis.sh <AS_OF> <DS 目录> <OUT 目录>；六个脚本各写各的 metrics.json，再合并
+# 用法：run_analysis.sh <AS_OF> <DS 目录> <OUT 目录>；六个脚本各写各的 metrics.json，再合并；关键词先分词（作品、评论各一个进程）再汇总
 set -euo pipefail
 S=$(cd "$(dirname "$0")" && pwd); export A26_AS_OF=$1 A26_DS=$2; OUT=$3; mkdir -p "$OUT/logs"
 pids=()
@@ -7,7 +7,12 @@ for m in site site2 verify checks user buzz; do
   mkdir -p "$OUT/part/$m"; rm -f "$OUT/part/$m/metrics.json"
   A26_OUT="$OUT/part/$m" OMP_NUM_THREADS=4 "${A26_PYTHON:-python3}" "$S/analysis/$m.py" > "$OUT/logs/$m.log" 2>&1 & pids+=($!)
 done
+mkdir -p "$OUT/kw"
+for k in works posts; do
+  A26_OUT="$OUT/kw" OMP_NUM_THREADS=4 "${A26_PYTHON:-python3}" "$S/analysis/kw_tokens.py" $k > "$OUT/logs/kw_$k.log" 2>&1 & pids+=($!)
+done
 for p in "${pids[@]}"; do wait "$p"; done
+A26_OUT="$OUT/kw" OMP_NUM_THREADS=4 "${A26_PYTHON:-python3}" "$S/analysis/keywords.py" > "$OUT/logs/keywords.log" 2>&1
 "${A26_PYTHON:-python3}" -I - "$OUT" <<'PY'
 import json,sys,glob
 o={}

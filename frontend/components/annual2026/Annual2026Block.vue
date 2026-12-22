@@ -184,6 +184,21 @@
       </div>
     </div>
 
+    <!-- 词墙：字越大，数字越大 -->
+    <ul v-else-if="b.ty === 'wall'" class="wl">
+      <li v-for="w in b.items" :key="w.k" :style="{ '--s': wallScale(w.n, b.items) }">
+        <span class="wl-k">{{ w.k }}</span><span class="wl-n num">{{ fmtInt(w.n) }}</span>
+      </li>
+    </ul>
+
+    <!-- 一行一组词 -->
+    <dl v-else-if="b.ty === 'kwrows'" class="kr">
+      <div v-for="r in b.items" :key="r.k">
+        <dt :style="{ color: r.c }">{{ r.k }}</dt>
+        <dd><span v-for="w in r.words" :key="w">{{ w }}</span></dd>
+      </div>
+    </dl>
+
     <div v-else-if="b.ty === 'tokens'" class="tk">
       <div v-for="(t, i) in b.items" :key="i" class="tk-i" :style="{ background: t.bg, color: t.fg }">
         <span class="num">{{ t.t }}</span><small v-if="t.s">{{ t.s }}</small>
@@ -223,6 +238,13 @@ const line = computed(() => {
 
 // 大号文字（人名、词）按宽度估算字号：中文算 1 个字宽，拉丁字母约 0.6
 const textLen = (t: string) => Array.from(t).reduce((a, ch) => a + (/[\u2E80-\u9FFF\uF900-\uFFEF]/.test(ch) ? 1 : /[A-Z\d_]/.test(ch) ? 0.72 : 0.6), 0).toFixed(2)
+// 词墙字号：按数量的平方根在最小与最大之间插值
+function wallScale(n: number, items: { n: number }[]) {
+  const v = items.map(x => Math.sqrt(x.n))
+  const lo = Math.min(...v)
+  const hi = Math.max(...v)
+  return hi > lo ? ((Math.sqrt(n) - lo) / (hi - lo)).toFixed(3) : '0.5'
+}
 const colSum = (col: { v: number }[]) => col.reduce((a, g) => a + g.v, 0)
 const sMax = computed(() => (props.b.ty === 'vstack' ? Math.max(1, ...props.b.items.map(colSum)) : 1))
 // 最大余数法取整，保证正好 100 格
@@ -461,6 +483,16 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .cal .hi { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px currentColor; }
 
 /* +1 方块 */
+.wl { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; row-gap: 2px; }
+.wl li { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; }
+.wl-k { font-family: var(--a26-disp); font-weight: 900; line-height: 1.16; letter-spacing: -.01em; font-size: calc(20px + var(--s) * 40px); overflow-wrap: anywhere; }
+.wl-n { font-size: 12px; font-weight: 700; opacity: .7; }
+
+.kr { margin: 0; display: grid; gap: 10px; }
+.kr > div { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: baseline; }
+.kr dt { background: #0E0E0E; border-radius: 8px; padding: 5px 0; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.3; }
+.kr dd { margin: 0; display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 2px; font-family: var(--a26-disp); font-size: 19px; font-weight: 900; line-height: 1.4; }
+
 .tk { display: flex; flex-wrap: wrap; gap: 10px; }
 .tk-i { width: 72px; height: 72px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .tk-i span { font-weight: 900; font-size: 26px; }
@@ -512,6 +544,13 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .mr-n, .mr-axis span { font-size: 12.5px; }
   .hb-k { font-size: 14px; }
   .ls-t > a, .ls-t > span { font-size: 17px; }
+  .wl { column-gap: 22px; row-gap: 4px; }
+  .wl-k { font-size: calc(26px + var(--s) * 58px); }
+  .wl-n { font-size: 14px; }
+  .kr { gap: 12px; }
+  .kr > div { grid-template-columns: 96px 1fr; gap: 20px; }
+  .kr dt { font-size: 15px; }
+  .kr dd { font-size: 24px; column-gap: 20px; }
   .wd-k { font-size: 54px; }
   .wd-x { font-size: 36px; }
   .cal-row { gap: 4px; grid-template-columns: 36px repeat(31, minmax(0, 1fr)); }

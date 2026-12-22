@@ -46,6 +46,7 @@ export interface A26Site {
   }
   words: { word: string; label: string; authors: number; docs: number; ratio: number }[]
   cwWords: { word: string; authors: number }[]
+  kw?: A26SiteKw
   citations: {
     citing: number; works: number
     classics: { title: string; n: number; year: number; wid: number | null }[]
@@ -57,6 +58,22 @@ export interface A26Site {
   topWorks: { original: A26Work[]; translation: A26Work[] }
   mosaic: string
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
+}
+
+/** 关键词：作品按篇数、评论按人数 */
+export interface A26SiteKw {
+  works: { n: number; wall: [string, number][]; cats: { cat: string; n: number; words: [string, number][] }[] }
+  posts: {
+    people: number; posts: number
+    top: { word: string; n: number; byYear: [number, number][] }
+    wall: [string, number, number][]
+    months: [string, number, number][][]
+  }
+}
+/** 评论 items = [词, 帖数]；作品 items = [词, 次数, 篇数] */
+export interface A26UserKw {
+  posts?: { n: number; items: [string, number][] }
+  works?: { n: number; transl: boolean; items: [string, number, number][] }
 }
 
 export interface A26TopDay { day: number; votes: number; pages: number; published: number; title: string; wid: number; n: number }
@@ -127,6 +144,7 @@ export interface A26User {
     fans?: A26Tie[]
   }
   reencounter?: number
+  kw?: A26UserKw
   newcomer?: { first: string; type: string | null; daysToPost?: number; daysToWork?: number }
 }
 
@@ -198,6 +216,8 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'duo'; cells: { text: string; note?: string; items: A26Row[] }[] }
   | { ty: 'tl'; items: { k: string; s?: string; x0: number; x1: number; n: string; c: string }[]; ticks: { x: number; t: string }[] }
   | { ty: 'words'; items: { k: string; x: string; s: string }[] }
+  | { ty: 'wall'; items: { k: string; n: number }[]; unit?: string }
+  | { ty: 'kwrows'; items: { k: string; c: string; words: string[] }[] }
   | { ty: 'dots'; items: string[]; px: number }
   | { ty: 'cal'; days: number[]; start: string; hi: number; color: string }
   | { ty: 'tokens'; items: { t: string; s: string; bg: string; fg: string }[] }
