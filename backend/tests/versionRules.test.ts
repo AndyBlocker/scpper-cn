@@ -47,6 +47,13 @@ test('空标题页面的正文、标签或票数变化照常处理', () => {
   assert.deepEqual(check(version, { ...staging, voteCount: 2 }).reasons, ['vote_count_changed']);
 });
 
+test('空源码、空正文和库里的 null 视为相同，真的变化仍开新版本', () => {
+  const empty = { ...version, title: '首页', source: null, textContent: null };
+  assert.equal(shouldCreateNewVersion(empty, { title: '首页', source: '', textContent: '' }), false);
+  assert.equal(shouldCreateNewVersion(empty, { title: '首页', source: 's', textContent: '' }), true);
+  assert.equal(shouldCreateNewVersion({ ...empty, textContent: 't' }, { title: '首页', source: '', textContent: '' }), true);
+});
+
 test('没有拿到标题字段时不当作变更', () => {
   assert.equal(shouldCreateNewVersion({ ...version, title: '首页' }, { source: 's' }), false);
 });

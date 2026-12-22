@@ -35,8 +35,9 @@ export function shouldCreateNewVersion(currentVersion: any | null | undefined, n
     const titleChanged = newData.title !== undefined && normalizeTitle(currentVersion.title) !== normalizeTitle(newData.title);
     const categoryChanged = (currentVersion.category ?? null) !== (newData.category ?? null) && newData.category !== undefined;
     const tagsChanged = newData.tags !== undefined && !arraysEqual(currentVersion.tags ?? [], newData.tags ?? []);
-    const sourceChanged = newData.source !== undefined && currentVersion.source !== newData.source;
-    const textChanged = newData.textContent !== undefined && currentVersion.textContent !== newData.textContent;
+    // 空源码、空正文入库时存成 null，比较前同样要统一
+    const sourceChanged = newData.source !== undefined && (currentVersion.source || null) !== (newData.source || null);
+    const textChanged = newData.textContent !== undefined && (currentVersion.textContent || null) !== (newData.textContent || null);
 
     return Boolean(revivedFromDeleted || titleChanged || categoryChanged || tagsChanged || sourceChanged || textChanged);
   } catch (e) {
