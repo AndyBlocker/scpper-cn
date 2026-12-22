@@ -31,10 +31,15 @@ q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + inte
 from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and pv.tags @> array['原创'] and pv.tags && array['scp','故事','goi格式','wanderers','文章']
  and p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END'" | gzip -1 > orig_text.csv.gz & P9=$!
 # 关键词分析用的原文：2021 年起的原创（作对照）+ 今年的翻译；2021 年起的评论
-q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + interval '8 hour')::int y, (pv.tags @> array['原创'])::int orig, left(pv.\"textContent\", 60000) txt
+q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + interval '8 hour')::int y, (pv.tags @> array['原创'])::int orig, left(pv.\"textContent\", 500000) txt
 from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and coalesce(pv.\"textContent\",'')<>'' and pv.tags && array['scp','故事','goi格式','wanderers','艺术作品','文章']
  and p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END' and (pv.tags @> array['原创'] or p.\"firstPublishedAt\" >= '2025-12-31 16:00')" | gzip -1 > works_text.csv.gz & P10=$!
 q "select fp.id post_id, fp.\"createdByWikidotId\" author_wid, (fp.\"createdAt\" + interval '8 hour') ts_local, t.\"pageId\" thread_page_id, fp.\"textHtml\" html
 from \"ForumPost\" fp join \"ForumThread\" t on t.id=fp.\"threadId\" where not fp.\"isDeleted\" and fp.\"createdByType\"='user' and fp.\"createdAt\" >= '2020-12-31 16:00' and fp.\"createdAt\" + interval '8 hour' < '$END'" | gzip -1 > posts_text.csv.gz & P11=$!
-for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11; do wait $p; done
+# 今年有人投过票、又不在 works_text 里的在站页面（旧译作、2020 年及以前的原创），给“阅读关键词”用
+q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + interval '8 hour')::int y, (pv.tags @> array['原创'])::int orig, left(pv.\"textContent\", 500000) txt
+from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and coalesce(pv.\"textContent\",'')<>'' and pv.tags && array['scp','故事','goi格式','wanderers','艺术作品','文章']
+ and pv.\"pageId\" in (select p2.\"pageId\" from \"Vote\" v join \"PageVersion\" p2 on p2.id=v.\"pageVersionId\" where v.timestamp >= '2026-01-01' and v.timestamp < '$END' and v.direction <> 0)
+ and (p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END' and (pv.tags @> array['原创'] or p.\"firstPublishedAt\" >= '2025-12-31 16:00')) is not true" | gzip -1 > read_text.csv.gz & P12=$!
+for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12; do wait $p; done
 ls -la; echo EXPORT_DONE

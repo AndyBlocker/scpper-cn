@@ -92,7 +92,7 @@
             </div>
             <div class="end-note">
               <p class="b">口径说明</p>
-              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。“在站”指截至统计日仍未删除。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只算在站原创，去掉了虚词、代码和用户名。</p>
+              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。“在站”指截至统计日仍未删除。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只算在站原创，去掉了虚词、代码和用户名；评论按条计，同一条里重复只算一次。</p>
             </div>
           </div>
 
@@ -410,12 +410,12 @@ const sitePages = computed<A26Page[]>(() => {
   const w0 = kw?.works.wall[0]
   if (kw && w0) {
     out.push(W({ id: 'kw-works', title: '作品关键词', bg: PAL.sky, blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: `今年 ${fmtInt(kw.works.n)} 篇在站原创里，有 ${pct0(w0[1] / kw.works.n)} 写到了`, big: w0[0], text: true },
+      { ty: 'hero', lead: true, label: `今年 ${fmtInt(kw.works.n)} 篇在站原创里，出现了 ${fmtInt(w0[1])} 次`, big: w0[0], text: true },
       { ty: 'hundred', lead: true, items: [
-        { k: `写到“${w0[0]}”`, v: w0[1], label: `${fmtInt(w0[1])} 篇`, c: PAL.ink },
-        { k: '没写到', v: kw.works.n - w0[1], label: `${fmtInt(kw.works.n - w0[1])} 篇`, c: PAL.white }
+        { k: `写到“${w0[0]}”`, v: w0[2], label: `${fmtInt(w0[2])} 篇`, c: PAL.ink },
+        { k: '没写到', v: kw.works.n - w0[2], label: `${fmtInt(kw.works.n - w0[2])} 篇`, c: PAL.white }
       ] },
-      { ty: 'h', text: '原创作品里的词', note: '数字是写到它的篇数' },
+      { ty: 'h', text: '原创作品里的词', note: '数字是出现次数' },
       { ty: 'wall', items: kw.works.wall.slice(0, 26).map(([k, n]) => ({ k, n })) },
       { ty: 'h', text: '各类作品更爱用的词', note: '和其他类别相比' },
       { ty: 'kwrows', items: kw.works.cats.filter(c => c.words.length >= 3).map(c => ({ k: CAT_SHORT[c.cat] || c.cat, c: CAT_COLORS[c.cat] || PAL.gray, words: c.words.slice(0, 7).map(w => w[0]) })) }
@@ -436,10 +436,10 @@ const sitePages = computed<A26Page[]>(() => {
     const ys = p.top.byYear
     const last = ys.length - 1
     out.push(W({ id: 'kw-posts', title: '评论关键词', bg: PAL.green, blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '今年的评论里，越来越多人提到', big: p.top.word, text: true, sub: `${fmtInt(p.top.n)} 人提到过，占发帖者的 ${fmtPct(ys[last]![1])}，${ys[0]![0]} 年只有 ${fmtPct(ys[0]![1])}。` },
-      { ty: 'h', lead: true, text: `每年提到 ${p.top.word} 的发帖者占比` },
-      { ty: 'vbars', lead: true, ht: 170, items: ys.map((y, i) => ({ v: y[1] * 100, c: i === last ? PAL.ink : PAL.white })), tagAt: last, tag: fmtPct(ys[last]![1]), labels: ys.map(y => String(y[0])) },
-      { ty: 'h', text: '今年明显变多的词', note: '数字是提到它的人数' },
+      { ty: 'hero', lead: true, label: '今年的评论里，越来越多地提到', big: p.top.word, text: true, sub: `${fmtInt(p.top.n)} 条评论提到了它，来自 ${fmtInt(p.top.people)} 个人。` },
+      { ty: 'h', lead: true, text: `每 1,000 条评论里提到 ${p.top.word} 的` },
+      { ty: 'vbars', lead: true, ht: 170, items: ys.map((y, i) => ({ v: y[1] * 1000, c: i === last ? PAL.ink : PAL.white })), tagAt: last, tag: `${(ys[last]![1] * 1000).toFixed(1)} 条`, labels: ys.map(y => String(y[0])) },
+      { ty: 'h', text: '今年明显变多的词', note: '数字是提到它的评论数' },
       { ty: 'wall', items: p.wall.filter(w => w[0] !== p.top.word).slice(0, 26).map(([k, n]) => ({ k, n })) },
       { ty: 'h', text: '每个月的关键词' },
       { ty: 'kwrows', items: p.months.map((m, i) => ({ k: `${i + 1} 月`, c: PAL.white, words: m.slice(0, 3).map(w => w[0]) })).filter(r => r.words.length) }
@@ -576,6 +576,17 @@ const mePages = computed<A26Page[]>(() => {
   }
 
   // 同好：投票最像的人、你常 +1 的作者、常 +1 你的人
+  const kr = u.kw?.reads
+  const krItems = byCount(kr?.items)
+  if (kr && krItems[0]) {
+    const [k0, n0, d0] = krItems[0]
+    out.push({ ...P({ id: 'me-kw-reads', title: '阅读关键词', blocks: nn<A26Block>([
+      { ty: 'hero', lead: true, label: kr.n >= 5 ? '你今年投过票的作品里，更常出现的词' : '你今年投过票的作品里，反复出现的词', big: k0, text: true, sub: d0 > 1 ? `在其中 ${fmtInt(d0)} 篇里一共出现了 ${fmtInt(n0)} 次。` : `一篇里就出现了 ${fmtInt(n0)} 次。` },
+      { ty: 'h', text: `你投过票的 ${fmtInt(kr.n)} 篇作品里的词`, note: '数字是出现次数' },
+      { ty: 'wall', items: krItems.map(([k, n]) => ({ k, n })) }
+    ]) }), bg: PAL.violet })
+  }
+
   const twin = u.votes?.twin
   const favs = u.votes?.favAuthors || []
   const fans = u.author?.fans || []
@@ -613,8 +624,8 @@ const mePages = computed<A26Page[]>(() => {
   const kpItems = byCount(kp?.items)
   if (kp && kpItems[0]) {
     out.push({ ...P({ id: 'me-kw-posts', title: '评论关键词', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '你在评论里比别人更常提到', big: kpItems[0][0], text: true, sub: `今年有 ${fmtInt(kpItems[0][1])} 帖写到了它。` },
-      { ty: 'h', text: '你评论里的词', note: '数字是写到它的帖数' },
+      { ty: 'hero', lead: true, label: '你在评论里比别人更常提到', big: kpItems[0][0], text: true, sub: `今年有 ${fmtInt(kpItems[0][1])} 条评论写到了它。` },
+      { ty: 'h', text: '你评论里的词', note: '数字是写到它的评论数' },
       { ty: 'wall', items: kpItems.map(([k, n]) => ({ k, n })) }
     ]) }), bg: PAL.yellow })
   }
@@ -661,6 +672,12 @@ const mePages = computed<A26Page[]>(() => {
       { ty: 'h', text: `你 ${fmtInt(kwk.n)} 篇${what}里的词`, note: '数字是出现次数' },
       { ty: 'wall', items: kwkItems.map(([k, n]) => ({ k, n })) }
     ]) }), bg: PAL.sky })
+  } else {
+    // 没有作品的人留一页空白词位
+    out.push({ ...P({ id: 'me-kw-works', title: '作品关键词', blocks: [
+      { ty: 'hero', lead: true, label: '你今年的作品关键词', big: '还空着', text: true, sub: u.author?.live ? '作品里的文字太少，提不出关键词。' : '今年没有在站的作品。' },
+      { ty: 'blanks' }
+    ] }), bg: PAL.sky })
   }
 
   return out
@@ -693,12 +710,13 @@ const canShare = ref(false)
 let cardBlob: Blob | null = null
 let cardSeq = 0
 
-// 分享图上的词：作品和评论轮流取，最多 5 个
+// 分享图上的词：作品和评论轮流取，不够再用阅读关键词补，最多 5 个
 function cardWords(u: A26User): string[] {
   const a = byCount(u.kw?.works?.items).map(x => x[0])
   const b = byCount(u.kw?.posts?.items).map(x => x[0])
   const out: string[] = []
   for (let i = 0; i < 5; i++) for (const w of [a[i], b[i]]) if (w && !out.includes(w)) out.push(w)
+  for (const [w] of byCount(u.kw?.reads?.items)) if (!out.includes(w)) out.push(w)
   return out.slice(0, 5)
 }
 

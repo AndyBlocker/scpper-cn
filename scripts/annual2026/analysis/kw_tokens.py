@@ -1,4 +1,4 @@
-"""关键词分析第一步：清洗原文、发现新词、分词。输出 OUT/kw_works.pkl、OUT/kw_posts.pkl、OUT/kw_newwords.csv。
+"""关键词分析第一步：清洗原文、发现新词、分词。输出 OUT/kw_{works,posts,read}.pkl。read 是今年有人投过票的旧作和译作，新词表与 works 相同。
 
 作品：一篇一行，tokens 是词 → 次数。评论：一帖一行，tokens 是出现过的词（同一帖里重复不计）。
 """
@@ -179,15 +179,19 @@ def main(kind):
 
     def log(*x):
         print(f'[{kind} {time.time() - t0:.0f}s]', *x, flush=True)
-    if kind == 'works':
-        d = pd.read_csv(os.path.join(DS, 'works_text.csv.gz'))
+    if kind in ('works', 'read'):
+        d = pd.read_csv(os.path.join(DS, f'{kind}_text.csv.gz'))
         df = collections.Counter()
         for t in d.txt:
             df.update({x.strip() for x in str(t).split('\n') if len(x.strip()) >= 2})
         boiler = frozenset(x for x, k in df.items() if k >= 12)
         with mp.Pool(NP) as pool:
             d['clean'] = sum(pool.map(_cw, [(x, boiler) for x in chunks(list(d.txt), NP * 2)]), [])
-        sample, min_docs = [t[:6000] for t in d.clean[d.y == Y]], 12
+        src = d
+        if kind == 'read':
+            src = pd.read_csv(os.path.join(DS, 'works_text.csv.gz'))
+            src = src[src.y == Y].assign(clean=lambda x: [clean_work(t) for t in x.txt])
+        sample, min_docs = [t[:6000] for t in src.clean[src.y == Y]], 12
     else:
         d = pd.read_csv(os.path.join(DS, 'posts_text.csv.gz'), parse_dates=['ts_local'])
         with mp.Pool(NP) as pool:
@@ -202,7 +206,7 @@ def main(kind):
     new = {g: k for g, k in new.items() if not jieba.dt.FREQ.get(g)}
     pd.DataFrame(sorted(new.items(), key=lambda x: -x[1]), columns=['w', 'docs']).to_csv(os.path.join(OUT, f'kw_new_{kind}.csv'), index=False)
     log('new words', len(new))
-    fn, cap = (tok_works, 30000) if kind == 'works' else (tok_posts, 20000)
+    fn, cap = (tok_works, 500000) if kind != 'posts' else (tok_posts, 20000)
     with mp.Pool(NP, initializer=init, initargs=([(g, 200, 'x') for g in new],)) as pool:
         r = pool.map(fn, chunks([t[:cap] for t in d.clean], NP * 8), chunksize=1)
     d['tok'] = sum((a for a, _ in r), [])
@@ -212,7 +216,7 @@ def main(kind):
     d['len'] = d.clean.str.len()
     if kind == 'posts':
         d['hab'] = [[h for h in HABIT if h in t] for t in d.clean]
-    cols = ['page_id', 'y', 'orig', 'len', 'tok'] if kind == 'works' else ['post_id', 'author_wid', 'ts_local', 'thread_page_id', 'len', 'tok', 'hab']
+    cols = ['page_id', 'y', 'orig', 'len', 'tok'] if kind != 'posts' else ['post_id', 'author_wid', 'ts_local', 'thread_page_id', 'len', 'tok', 'hab']
     d[cols].to_pickle(os.path.join(OUT, f'kw_{kind}.pkl'))
     pd.to_pickle(flags, os.path.join(OUT, f'kw_flags_{kind}.pkl'))
     log('KW_TOKENS_DONE')

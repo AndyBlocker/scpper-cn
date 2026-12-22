@@ -191,6 +191,11 @@
       </li>
     </ul>
 
+    <!-- 还没有词的词墙：空白的词位 -->
+    <div v-else-if="b.ty === 'blanks'" class="bk" aria-hidden="true">
+      <i v-for="(w, i) in BLANKS" :key="i" :style="{ '--w': w[0], '--s': w[1] }" />
+    </div>
+
     <!-- 一行一组词 -->
     <dl v-else-if="b.ty === 'kwrows'" class="kr">
       <div v-for="r in b.items" :key="r.k">
@@ -238,6 +243,8 @@ const line = computed(() => {
 
 // 大号文字（人名、词）按宽度估算字号：中文算 1 个字宽，拉丁字母约 0.6
 const textLen = (t: string) => Array.from(t).reduce((a, ch) => a + (/[\u2E80-\u9FFF\uF900-\uFFEF]/.test(ch) ? 1 : /[A-Z\d_]/.test(ch) ? 0.72 : 0.6), 0).toFixed(2)
+// 空白词位：[字数, 大小 0–1]
+const BLANKS: [number, number][] = [[2, 1], [3, 0.8], [2, 0.6], [2, 0.6], [4, 0.4], [2, 0.4], [3, 0.3], [2, 0.2], [2, 0.2], [3, 0.1], [2, 0.1], [2, 0]]
 // 词墙字号：按数量的平方根在最小与最大之间插值
 function wallScale(n: number, items: { n: number }[]) {
   const v = items.map(x => Math.sqrt(x.n))
@@ -251,8 +258,10 @@ const sMax = computed(() => (props.b.ty === 'vstack' ? Math.max(1, ...props.b.it
 const hundred = computed(() => {
   const b = props.b
   if (b.ty !== 'hundred') return []
-  const sum = b.items.reduce((a, x) => a + x.v, 0) || 1
-  const raw = b.items.map(x => (x.v / sum) * 100)
+  // 数据缺字段时按 0 算，避免 new Array(NaN) 让整页报错
+  const val = b.items.map(x => (Number.isFinite(x.v) ? Math.max(0, x.v) : 0))
+  const sum = val.reduce((a, v) => a + v, 0) || 1
+  const raw = val.map(v => (v / sum) * 100)
   const n = raw.map(Math.floor)
   const order = raw.map((x, i) => [x - Math.floor(x), i] as const).sort((x, y) => y[0] - x[0])
   let left = 100 - n.reduce((a, x) => a + x, 0)
@@ -488,6 +497,9 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .wl-k { font-family: var(--a26-disp); font-weight: 900; line-height: 1.16; letter-spacing: -.01em; font-size: calc(20px + var(--s) * 40px); overflow-wrap: anywhere; }
 .wl-n { font-size: 12px; font-weight: 700; opacity: .7; }
 
+.bk { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 16px; row-gap: 12px; }
+.bk i { --fs: calc(20px + var(--s) * 40px); width: calc(var(--w) * var(--fs)); height: var(--fs); max-width: 100%; border: 3px dashed currentColor; border-radius: 10px; opacity: .55; }
+
 .kr { margin: 0; display: grid; gap: 10px; }
 .kr > div { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: baseline; }
 .kr dt { background: #0E0E0E; border-radius: 8px; padding: 5px 0; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.3; }
@@ -547,6 +559,8 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .wl { column-gap: 22px; row-gap: 4px; }
   .wl-k { font-size: calc(26px + var(--s) * 58px); }
   .wl-n { font-size: 14px; }
+  .bk { column-gap: 22px; row-gap: 16px; }
+  .bk i { --fs: calc(26px + var(--s) * 58px); }
   .kr { gap: 12px; }
   .kr > div { grid-template-columns: 96px 1fr; gap: 20px; }
   .kr dt { font-size: 15px; }

@@ -60,20 +60,23 @@ export interface A26Site {
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
 
-/** 关键词：作品按篇数、评论按人数 */
+/** 关键词：作品按出现次数，评论按条数（同一条里重复只算一次）。wall = [词, 次数或条数, 篇数或人数] */
 export interface A26SiteKw {
-  works: { n: number; wall: [string, number][]; cats: { cat: string; n: number; words: [string, number][] }[] }
+  works: { n: number; wall: [string, number, number][]; cats: { cat: string; n: number; words: [string, number][] }[] }
   posts: {
     people: number; posts: number
-    top: { word: string; n: number; byYear: [number, number][] }
+    /** byYear：每条评论提到它的比例 */
+    top: { word: string; n: number; people: number; byYear: [number, number][] }
     wall: [string, number, number][]
     months: [string, number, number][][]
   }
 }
-/** 评论 items = [词, 帖数]；作品 items = [词, 次数, 篇数] */
+/** 评论 items = [词, 条数]；作品与阅读 items = [词, 次数, 篇数] */
 export interface A26UserKw {
   posts?: { n: number; items: [string, number][] }
   works?: { n: number; transl: boolean; items: [string, number, number][] }
+  /** 今年投过票、仍在站的作品 */
+  reads?: { n: number; items: [string, number, number][] }
 }
 
 export interface A26TopDay { day: number; votes: number; pages: number; published: number; title: string; wid: number; n: number }
@@ -217,6 +220,7 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'tl'; items: { k: string; s?: string; x0: number; x1: number; n: string; c: string }[]; ticks: { x: number; t: string }[] }
   | { ty: 'words'; items: { k: string; x: string; s: string }[] }
   | { ty: 'wall'; items: { k: string; n: number }[]; unit?: string }
+  | { ty: 'blanks' }
   | { ty: 'kwrows'; items: { k: string; c: string; words: string[] }[] }
   | { ty: 'dots'; items: string[]; px: number }
   | { ty: 'cal'; days: number[]; start: string; hi: number; color: string }

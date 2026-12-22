@@ -5,7 +5,7 @@ A26_PYTHON=<venv>/bin/python bash scripts/annual2026/generate.sh 2026-12-25 <工
 rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/   # 发布：BFF 直接读这个目录，不用重启
 ```
 
-- 数据库只读（`q.sh` 强制 `default_transaction_read_only=on`）。全程约 6 分钟，其中关键词分词约 2 分钟。
+- 数据库只读（`q.sh` 强制 `default_transaction_read_only=on`）。全程约 6 分钟，其中关键词约 3 分钟。
 - python 需要 numpy、pandas、scipy、jieba 0.42.1；做字体还要 fonttools、brotli。
 - 截止日含当天；2025 年对比自动取同一月日。要等截止日过完、爬虫追平后再跑。
 - `analysis/common.py` 顶部写了去重和时区口径。
@@ -19,13 +19,16 @@ rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/  
 
 ## 关键词
 
-`kw_tokens.py works|posts` 清洗正文并分词（繁体先逐字转简体，字表 `t2s.txt` 取自 OpenCC；先用互信息加左右熵找出站内新词再交给 jieba），`keywords.py` 算出：
-- 全站作品 `kw.works`：在站原创里写到某词的篇数；各类别的词是该类别比其他类别更常用的词，至少 5 位作者用过。
-- 全站评论 `kw.posts`：提到某词的人数。`wall` 要求 ≥40 人，且占发帖者的比例至少是 2021–2025 各年平均的 2 倍；`months` 要求当月 ≥14 人。
-- 个人评论：≥3 帖提到（不足 30 帖的人 ≥2 帖），比例至少是全站的 3 倍；个人作品：词频 × 逆文档频率，有原创就只看原创。凑不满 5 个词的不展示。
-- 只用未删除的作品和帖子。
+`kw_tokens.py works|posts|read` 清洗正文并分词（繁体先逐字转简体，字表 `t2s.txt` 取自 OpenCC；先用互信息加左右熵找出站内新词再交给 jieba）。`read` 是今年有人投过票的旧作和译作。`keywords.py` 算出：
+- 全站作品 `kw.works`：在站原创里某词的出现次数，另附篇数；各类别的词是该类别比其他类别更常用的词，至少 5 位作者用过。
+- 全站评论 `kw.posts`：提到某词的评论条数，同一条里重复只算一次。按次数排要防刷屏：至少 40 人提到，且提得最多的 5 个人合计不超过四成（工作人员的模板回帖靠这条去掉）。`wall` 还要求每条评论的提及率至少是 2021–2025 各年平均的 2 倍；`months` 要求当月 ≥14 人、提及率至少是其他月份的 1.8 倍。
+- 个人评论：≥3 条提到（不足 30 条的人 ≥2 条），比例至少是全站的 3 倍。个人作品：词频 × 逆文档频率，有原创就只看原创。
+- 个人阅读：今年投过票、仍在站的作品，和“今年平均一张票投给的作品”相比更常出现的词（对数似然比）。
+- 凑不满 5 个词的不展示；没有在站作品的人，作品关键词是一页空白词位。只用未删除的作品和评论。
 
-词表可以直接改：`kw_stop.txt` 通用词，`kw_block.txt` 不雅与敏感词，`kw_keep.txt` 要保留的动词，`kw_format.txt` 档案格式用词，`kw_site_skip.txt` 只在全站页排除的词，`kw_ascii.txt` 评论里允许的英文词。评论里的英文词多是人名缩写，默认不展示；词典外的新词如果是某个用户名的一部分，也不展示。
+词表可以直接改：`kw_stop.txt` 通用词与碎片，`kw_block.txt` 不雅与敏感词，`kw_keep.txt` 要保留的动词，`kw_format.txt` 档案格式用词，`kw_site_skip.txt` 只在全站页排除的词，`kw_ascii.txt` 评论里允许的英文词。评论里的英文词多是人名缩写，默认不展示；词典外的新词如果是某个用户名的一部分，也不展示。
+
+**个人页只展示审过的中文词（`kw_ok.txt`）**。换了截止日会出现没审过的词，它们自动跳过并写进 `<工作目录>/out/kw/kw_unvetted.txt`；审完把能用的加进 `kw_ok.txt`，不能用的加进 `kw_stop.txt` 或 `kw_block.txt`，再重跑 `keywords.py` 和 `gen_annual2026.py`。
 
 ## 库内数据问题（2026-12-22 已修库，备份与回滚脚本在 `~/db-backups/repair-20261222-april-syncer/`；统计脚本保留了防护）
 
