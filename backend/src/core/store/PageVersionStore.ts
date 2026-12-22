@@ -1,7 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { Logger } from '../../utils/Logger.js';
 import { SourceVersionService } from '../../services/SourceVersionService.js';
-import { shouldCreateNewVersion } from './versionRules.js';
+import { normalizeTitle, shouldCreateNewVersion } from './versionRules.js';
 import { AttributionService } from './AttributionService.js';
 import { PageVersionImageService } from '../../services/PageVersionImageService.js';
 import { PageReferenceService } from '../../services/PageReferenceService.js';
@@ -195,7 +195,7 @@ export class PageVersionStore {
         data: {
           pageId: pageId,
           wikidotId: data.wikidotId ? parseInt(data.wikidotId) : null,
-          title: data.title || 'Untitled',
+          title: normalizeTitle(data.title),
           source: data.source || null,
           textContent: data.textContent || null,
           rating: data.rating ?? null,
@@ -229,7 +229,7 @@ export class PageVersionStore {
   private async updateExistingVersion(versionId: number, data: any, forceUpdateStats: boolean = false, outerTx?: DbClient) {
     const updateData: any = {
       // 元数据字段
-      title: data.title ?? undefined,
+      title: data.title == null ? undefined : normalizeTitle(data.title),
       tags: data.tags ?? undefined,
       category: data.category ?? undefined,
       // 内容字段

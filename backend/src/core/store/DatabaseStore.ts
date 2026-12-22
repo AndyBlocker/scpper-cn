@@ -7,7 +7,7 @@ import { VoteRevisionStore } from './VoteRevisionStore.js';
 import { DirtyQueueStore } from './DirtyQueueStore.js';
 import { SourceVersionService } from '../../services/SourceVersionService.js';
 import { AttributionService } from './AttributionService.js';
-import { shouldCreateNewVersion } from './versionRules.js';
+import { normalizeTitle, shouldCreateNewVersion } from './versionRules.js';
 
 export type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -247,7 +247,7 @@ export class DatabaseStore {
         data: {
           pageId: pageId,
           wikidotId: data.wikidotId ? parseInt(data.wikidotId, 10) : null,
-          title: data.title || 'Untitled',
+          title: normalizeTitle(data.title),
           rating: data.rating ?? null,
           voteCount: data.voteCount ?? null,
           revisionCount: data.revisionCount ?? null,
@@ -293,7 +293,7 @@ export class DatabaseStore {
           data: {
             pageId: pageId,
             wikidotId: data.wikidotId ? parseInt(data.wikidotId, 10) : null,
-            title: data.title || 'Untitled',
+            title: normalizeTitle(data.title),
             rating: data.rating ?? null,
             voteCount: data.voteCount ?? null,
             revisionCount: data.revisionCount ?? null,
