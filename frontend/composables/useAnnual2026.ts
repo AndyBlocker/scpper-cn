@@ -57,8 +57,26 @@ export interface A26Site {
   categories: Record<string, A26Category>
   topWorks: { original: A26Work[]; translation: A26Work[] }
   mosaic: string
+  extra?: A26Extra
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
+
+/** 补充数据，见 scripts/annual2026/analysis/extras.py */
+export interface A26Extra {
+  /** 新人第一次投票那天投过的页面；n 是人数，votes / down 是这个页面今年的全部票和 −1 */
+  firstVotes: { voters: number; top: { title: string; wid: number; year: number; n: number; votes: number; down: number }[] }
+  /** SCP-CN 编号段：old / new 是往年和今年占下的，reused 是今年发过不止一次的编号数 */
+  slots: { start: number; old: number; new: number; empty: number; used: number; reused: number; top: { title: string; wid: number; n: number; live: number; lastLive: boolean } }
+  /** 汉字数；bins 是原创 SCP 与故事按字数分档的评分中位数 */
+  length: { orig: number; transl: number; longest: A26Length; shortest: A26Length; bins: { label: string; n: number; median: number }[]; rho: number; n: number }
+  workDays: Pair
+  wholePosts: [string, number][]
+  emoji: [string, number][]
+  hanPosts: number
+  threads: { total: number; top: { title: string; n: number; people: number }[] }
+  voteSpread: { half: number; one: number; voters: number }
+}
+export interface A26Length { title: string; wid: number; han: number; rating: number }
 
 /** 关键词：作品按出现次数，评论按条数（同一条里重复只算一次）。wall = [词, 次数或条数, 篇数或人数] */
 export interface A26SiteKw {
@@ -75,7 +93,7 @@ export interface A26SiteKw {
 export interface A26UserKw {
   posts?: { n: number; items: [string, number][] }
   works?: { n: number; transl: boolean; items: [string, number, number][] }
-  /** 今年投过票、仍在站的作品 */
+  /** 今年投过票、没有删除的作品 */
   reads?: { n: number; items: [string, number, number][] }
 }
 
@@ -137,7 +155,7 @@ export interface A26User {
     /** 投票最像的人：+1 作品集合的相似度，双方 +1 数量相差不超过 3 倍 */
     twin?: A26Tie
   }
-  forum?: { posts: number; threads: number; firstResp: number; replies: number; topCat: string; topCatShare: number; peakHour: number; beat?: number }
+  forum?: { posts: number; threads: number; firstResp: number; replies: number; topCat: string; topCatShare: number; peakHour: number; beat?: number; /** 直接回复 ≥3 次的人 */ talk?: A26Tie[] }
   edits?: { n: number; pages: number; maint: number; beat?: number }
   author?: {
     works: number; originals: number; translations: number; live: number
@@ -147,8 +165,12 @@ export interface A26User {
     fans?: A26Tie[]
   }
   reencounter?: number
+  /** 往年发表的作品今年收到的 +1（不算自己投的） */
+  oldWorks?: { n: number; people: number; pages: number; top: { title: string; wid: number; year: number; n: number }[] }
+  /** 隔了一年以上又来：last 是上一条记录的日期 */
+  back?: { last: string; days: number }
   kw?: A26UserKw
-  newcomer?: { first: string; type: string | null; daysToPost?: number; daysToWork?: number }
+  newcomer?: { first: string; type: string | null; daysToPost?: number; daysToWork?: number; firstVote?: { pages: number; top: { title: string; wid: number; year: number; same: number }[] } }
 }
 
 const nf = new Intl.NumberFormat('en-US')

@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *  # noqa
+from extras import site_extras, user_extras
 
 DEST = os.path.join(OUT, os.environ.get('A26_DEST', 'annual2026'))
 os.makedirs(os.path.join(DEST, 'users'), exist_ok=True)
@@ -146,7 +147,7 @@ SITE = dict(
 )
 
 
-# ---------- 基础统计：作品构成、类别、年度高分、封面马赛克（2026 发布、目前在站） ----------
+# ---------- 基础统计：作品构成、类别、年度高分、封面马赛克（2026 发布、没有删除） ----------
 CAT_ORDER = [('scp', 'SCP'), ('tale', '故事'), ('goi', 'GoI 格式'), ('wanderers', '被放逐者的图书馆'), ('art', '艺术作品'), ('article', '文章')]
 OBJ = [('safe', 'Safe'), ('euclid', 'Euclid'), ('keter', 'Keter'), ('thaumiel', 'Thaumiel'), ('无效化', '无效化'), ('机密分级', '机密分级'),
        ('等待分级', '等待分级'), ('ticonderoga', 'Ticonderoga'), ('apollyon', 'Apollyon'), ('archon', 'Archon')]
@@ -182,6 +183,8 @@ code = {c: i for i, (c, _) in enumerate(CAT_ORDER)}
 # 按月分组（'|' 分隔 12 段），组内按类别顺序、原创在前排列：前端画成"方块柱状图"
 ms = live26.assign(m=live26.pub_local.dt.month, ci=live26.cat.map(code), k=(~live26.original).astype(int)).sort_values(['m', 'ci', 'k'])
 SITE['mosaic'] = '|'.join(''.join((str(c) if k == 0 else 'abcdef'[c]) for c, k in zip(g.ci, g.k)) for _, g in ms.groupby('m'))
+
+SITE['extra'] = site_extras(p, v, f, u)
 
 import sys as _sys
 if '--site-only' in _sys.argv:
@@ -308,6 +311,7 @@ def bucket(y):
     return '2015 及以前'
 BUCKETS = ['2026', '2025', '2021–2024', '2016–2020', '2015 及以前']
 
+EXTRA = user_extras(p, v, f, u)
 vg = dict(tuple(vn.groupby('uid')))
 fg = dict(tuple(ff.groupby('uid')))
 rg = dict(tuple(rr.groupby('uid')))
@@ -329,6 +333,7 @@ for uid in users_all:
         continue
     wid = int(wid)
     o = dict(v=1, year=2026, asOf=AS_OF, wid=wid, name=uid2name.get(uid) or str(wid))
+    ex = EXTRA.get(int(uid), {})
     fl = first_local.get(uid)
     o['since'] = int(fl.year) if isinstance(fl, pd.Timestamp) and not pd.isna(fl) else None
     if o['since'] and bool(first_approx.get(uid, False)):
@@ -367,6 +372,7 @@ for uid in users_all:
         fo_ = dict(posts=len(g), threads=int(threads_started.get(uid, 0)), firstResp=int(fresp.get(uid, 0)), replies=int(recv.get(uid, 0)), beat=round(beat_posts[uid], 4))
         tc = g.cat.value_counts(); fo_['topCat'] = tc.index[0]; fo_['topCatShare'] = float(tc.iloc[0] / len(g))
         hh = g.ts_local.dt.hour.value_counts(); fo_['peakHour'] = int(hh.idxmax())
+        if 'talk' in ex: fo_['talk'] = ex['talk']
         o['forum'] = fo_
     # revisions
     g = rg.get(uid)
@@ -383,6 +389,8 @@ for uid in users_all:
         if uid in fans: au['fans'] = fans[uid]
         o['author'] = au
     o['reencounter'] = int(reenc.get(uid, 0))
+    if 'oldWorks' in ex: o['oldWorks'] = ex['oldWorks']
+    if 'back' in ex: o['back'] = ex['back']
     # newcomer
     if isinstance(fl, pd.Timestamp) and START <= fl < END:
         nc = dict(first=str(fl.date()), type=first_type.get(uid))
@@ -390,6 +398,7 @@ for uid in users_all:
         if g is not None: nc['daysToPost'] = int((g.ts_local.min() - fl).days)
         g = cg.get(uid)
         if g is not None: nc['daysToWork'] = int((g.pub_local.min() - fl).days)
+        if 'firstVote' in ex: nc['firstVote'] = ex['firstVote']
         o['newcomer'] = nc
     if str(wid) in KW_USER: o['kw'] = KW_USER[str(wid)]
     with open(os.path.join(DEST, 'users', f'{wid}.json'), 'w') as fh:

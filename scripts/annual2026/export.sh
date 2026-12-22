@@ -41,5 +41,10 @@ q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + inte
 from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and coalesce(pv.\"textContent\",'')<>'' and pv.tags && array['scp','故事','goi格式','wanderers','艺术作品','文章']
  and pv.\"pageId\" in (select p2.\"pageId\" from \"Vote\" v join \"PageVersion\" p2 on p2.id=v.\"pageVersionId\" where v.timestamp >= '2026-01-01' and v.timestamp < '$END' and v.direction <> 0)
  and (p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END' and (pv.tags @> array['原创'] or p.\"firstPublishedAt\" >= '2025-12-31 16:00')) is not true" | gzip -1 > read_text.csv.gz & P12=$!
-for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12; do wait $p; done
+# 今年以前最后一次投票 / 编辑 / 发帖（全历史），用来算“隔了多久回来”
+q "select uid user_id, max(t) + interval '8 hour' last_local from (
+ select \"userId\" uid, timestamp t from \"Vote\" where \"userId\" is not null and timestamp < '2025-12-31 16:00'
+ union all select \"userId\", timestamp from \"Revision\" where \"userId\" is not null and timestamp < '2025-12-31 16:00'
+ union all select u.id, fp.\"createdAt\" from \"ForumPost\" fp join \"User\" u on u.\"wikidotId\"=fp.\"createdByWikidotId\" where fp.\"createdByType\"='user' and not fp.\"isDeleted\" and fp.\"createdAt\" < '2025-12-31 16:00') a group by 1" | gzip -1 > users_last.csv.gz & P13=$!
+for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12 $P13; do wait $p; done
 ls -la; echo EXPORT_DONE
