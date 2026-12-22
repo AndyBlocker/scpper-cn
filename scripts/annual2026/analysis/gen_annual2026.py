@@ -35,8 +35,19 @@ def day_idx(ts):
 
 # ---------------- site.json ----------------
 H25, H26 = site['headline_same_period']['2025'], site['headline_same_period']['2026']
-daily = pd.read_csv(os.path.join(OUT, 'votes_daily.csv'), parse_dates=['d'])
-daily = daily[P26(daily.d)]
+daily = v[P26(v.d)].groupby('d').agg(votes=('page_id', 'size'), voters=('who', 'nunique')).reindex(pd.date_range(START, CUTOFF - pd.Timedelta(days=1)), fill_value=0)
+# 2026-04-04 那次写错日期的抓取里，去掉 581 票重复后，还有约 710 票只有这一份记录、无法逐票核对。同批能核对的
+# 961 票里 581 票（60%）实际属于更早的日期，按这个比例把 430 票从 4 日挪到 3 日。只影响每日曲线，不影响总数；
+# 4 日真实值在 1,893–2,606 之间，无论怎么估都低于 11 月 15 日的 2,656。
+APR4_MOVE = 430
+daily.loc['2026-04-04', 'votes'] -= APR4_MOVE
+daily.loc['2026-04-03', 'votes'] += APR4_MOVE
+# 爬虫断档的两天，票都记到了次日：把两天的合计平摊，曲线上不出现假的谷和峰，总数不变
+for g in ('2026-02-28', '2026-07-14'):
+    pair = [pd.Timestamp(g), pd.Timestamp(g) + pd.Timedelta(days=1)]
+    t = int(daily.loc[pair, 'votes'].sum())
+    print('gap', g, daily.loc[pair, 'votes'].tolist(), '->', [t // 2, t - t // 2])
+    daily.loc[pair, 'votes'] = [t // 2, t - t // 2]
 TW = site['translation_wave']; LIVE = site2['live_works_yoy']
 coh_raw = {int(float(k)): x for k, x in site2['vote_cohorts_2026'].items()}
 ct = sum(coh_raw.values())
@@ -50,7 +61,7 @@ arch = site['archaeology']
 _v26 = v[P26(v.d)]
 _pt = _v26.groupby(['d', 'page_id']).size()
 top_days = []
-for d_, n_ in _v26.groupby('d').size().sort_values(ascending=False).head(5).items():
+for d_, n_ in daily.votes.sort_values(ascending=False).head(3).items():
     g_ = _pt.loc[d_].sort_values(ascending=False)
     pid_ = int(g_.index[0])
     top_days.append(dict(day=int((d_ - START).days), votes=int(n_), pages=int(len(g_)), title=pi.title.get(pid_), wid=int(pi.wid.get(pid_)), n=int(g_.iloc[0]),
@@ -99,7 +110,7 @@ SITE = dict(
     calendar=dict(start='2026-01-01', votes=[int(x) for x in daily.votes], voters=[int(x) for x in daily.voters],
                   topDays=top_days,
                   notes={'2026-02-28': '爬虫断档，当天的票记到了次日', '2026-07-14': '爬虫断档，当天的票记到了次日',
-                         '2026-04-04': '全年投票峰值：一批特别作品集中发布', '2026-11-15': '新人竞赛的艺术作品集中发布'}),
+                         '2026-11-15': '新人竞赛的艺术作品集中发布'}),
     translation=dict(branches=[dict(key=b, label=bname[b], y2025=TW['2025']['by_branch'].get(b, 0), y2026=TW['2026']['by_branch'].get(b, 0)) for b in bname],
                      series10=[TW['2025']['series10'], TW['2026']['series10']], retranslation=[TW['2025']['retranslation'], TW['2026']['retranslation']],
                      translators=[TW['2025']['translators'], TW['2026']['translators']], jpTop3Share=TW['2026']['jp_top3_share']),
@@ -152,7 +163,7 @@ for c, l in CAT_ORDER:
     d = dict(label=l, n=len(g), orig=int(g.original.sum()), transl=int((~g.original).sum()),
              median=float(g.rating.median()) if len(g) else None, mean=float(g.rating.mean()) if len(g) else None,
              monthly=[[int(((m == k) & g.original).sum()), int(((m == k) & ~g.original).sum())] for k in range(1, 13)],
-             top=[work_row(r) for r in g.sort_values('rating', ascending=False).head(5).itertuples()])
+             top=[work_row(r) for r in g.sort_values(['rating', 'page_id'], ascending=[False, True]).head(5).itertuples()])
     go_ = g[g.original].explode('creators').dropna(subset=['creators'])
     au = go_.groupby('creators').agg(works=('page_id', 'size'), rating=('rating', 'sum')).sort_values(['rating', 'works'], ascending=False).head(5)
     d['authors'] = [dict(**names((int(i),))[0], works=int(x.works), rating=int(x.rating)) for i, x in au.iterrows()]
@@ -163,8 +174,8 @@ for c, l in CAT_ORDER:
         d['objectClass'] = [[lab, int(g.tagset.apply(lambda s, t=t: t in s).sum())] for t, lab in OBJ]
     cats[c] = d
 SITE['categories'] = cats
-SITE['topWorks'] = dict(original=[work_row(r) for r in live26[live26.original].sort_values('rating', ascending=False).head(6).itertuples()],
-                        translation=[work_row(r) for r in live26[~live26.original].sort_values('rating', ascending=False).head(6).itertuples()])
+SITE['topWorks'] = dict(original=[work_row(r) for r in live26[live26.original].sort_values(['rating', 'page_id'], ascending=[False, True]).head(6).itertuples()],
+                        translation=[work_row(r) for r in live26[~live26.original].sort_values(['rating', 'page_id'], ascending=[False, True]).head(6).itertuples()])
 code = {c: i for i, (c, _) in enumerate(CAT_ORDER)}
 # 按月分组（'|' 分隔 12 段），组内按类别顺序、原创在前排列：前端画成"方块柱状图"
 ms = live26.assign(m=live26.pub_local.dt.month, ci=live26.cat.map(code), k=(~live26.original).astype(int)).sort_values(['m', 'ci', 'k'])
@@ -362,7 +373,7 @@ for uid in users_all:
     # author
     g = cg.get(uid)
     if g is not None:
-        live = g[~g.is_deleted].sort_values('rating', ascending=False)
+        live = g[~g.is_deleted].sort_values(['rating', 'page_id'], ascending=[False, True])
         au = dict(works=len(g), originals=int(g.original.sum()), translations=int((~g.original).sum()), live=len(live),
                   supporters=int(sup.get(uid, 0)), supNewShare=(float(supnew.get(uid)) if uid in supnew.index else None),
                   citedBy=int(cited.get(uid, 0)))

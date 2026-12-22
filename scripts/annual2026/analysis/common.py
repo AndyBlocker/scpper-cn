@@ -5,7 +5,7 @@ Dedup rules (verified 2026-12-15):
   * votes: distinct (pageId, voter, UTC-date, direction) across ALL PageVersions of a page
     (raw Vote rows are duplicated per PageVersion; timestamps are day-granular 00:00 UTC,
     a few tz-dup rows at 08:00 UTC collapse onto the same date).
-  * revisions: distinct (pageId, revision wikidotId).
+  * revisions: distinct (pageId, revision wikidotId), earliest timestamp.
   * page metadata: current version (validTo IS NULL) preferred, else latest non-deleted version with rating.
 Local time = UTC+8 for Revision / ForumPost / Page.firstPublishedAt. Vote dates are UTC dates.
 """
@@ -35,6 +35,10 @@ def load_pages():
     p = pd.read_csv(os.path.join(DS, 'pages.csv.gz'))
     for c in ['pub_local', 'deleted_local']:
         p[c] = pd.to_datetime(p[c], format='mixed')
+    # 2026-04 初有一批页面的 firstPublishedAt 正好晚了 8 小时（当时那次抓取写错时区），以建页修订的时间为准
+    r = load_revs()
+    created = p.page_id.map(r[r.type == 'PAGE_CREATED'].groupby('page_id').ts_local.min())
+    p.loc[p.pub_local - created == pd.Timedelta(hours=8), 'pub_local'] = created
     p['is_deleted'] = p.is_deleted.map({'t': True, 'f': False})
     p['y'] = p.pub_local.dt.year
     p['tagset'] = p.tags.fillna('').str.split('|').apply(lambda x: frozenset(t for t in x if t))
@@ -77,12 +81,24 @@ def load_votes():
     v = pd.read_csv(os.path.join(DS, 'votes_all.csv.gz'), dtype={'who': str})
     v['d'] = pd.to_datetime(v.d)
     v['anon'] = v.who.str.startswith('anon:')
-    return v
+    # 同一人对同一页同一方向、相隔不超过 2 天的票只算一次，取较早的日期。
+    # 2026-04-04 有一次抓取把更早的票记到了当天，后来的抓取又补了正确日期，两份都在库里（581 票）；
+    # 这一天的重复不论间隔多久都去掉。其他日子的重复一整年只有一百多票。另见 gen_annual2026.py 的 APR4_MOVE。
+    v = v.sort_values(['page_id', 'who', 'dir', 'd'], kind='stable')
+    same = (v.page_id == v.page_id.shift()) & (v.who == v.who.shift()) & (v.dir == v.dir.shift())
+    dup = same & (((v.d - v.d.shift()).dt.days <= 2) | (v.d == '2026-04-04'))
+    return v[~dup].reset_index(drop=True)
 
 
 def load_revs():
     r = pd.read_csv(os.path.join(DS, 'revs.csv.gz'))
     r['ts_local'] = pd.to_datetime(r.ts_local, format='mixed')
+    # 导出时已取较早的副本；剩下少量只有"晚 8 小时"那一份的，用编号相邻的修订做参照改回来（编号随时间递增）
+    r = r.sort_values('rev_id').reset_index(drop=True)
+    h = r.ts_local.astype('datetime64[s]').astype('int64') / 3600
+    off = h - h.rolling(41, center=True, min_periods=5).median()
+    late = off.between(7, 9) & r.ts_local.between('2026-03-01', '2026-04-10')
+    r.loc[late, 'ts_local'] -= pd.Timedelta(hours=8)
     return r
 
 

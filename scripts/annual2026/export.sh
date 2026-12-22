@@ -5,7 +5,6 @@ S=$(cd "$(dirname "$0")" && pwd); AS_OF=$1; DS=$2; mkdir -p "$DS"; cd "$DS"
 END=$(date -d "$AS_OF +1 day" +%F)
 q() { "$S/q.sh" -c "copy ($1) to stdout csv header"; }
 q "select distinct pv.\"pageId\" page_id, coalesce(v.\"userId\"::text, 'anon:'||v.\"anonKey\") who, date_trunc('day', v.timestamp)::date d, v.direction dir from \"Vote\" v join \"PageVersion\" pv on pv.id=v.\"pageVersionId\" where v.timestamp < '$END'" | gzip -1 > votes_all.csv.gz & P1=$!
-q "with v as (select distinct pv.\"pageId\", coalesce(v.\"userId\"::text, v.\"anonKey\") who, date_trunc('day', v.timestamp)::date d, v.direction from \"Vote\" v join \"PageVersion\" pv on pv.id=v.\"pageVersionId\" where v.timestamp >= '2025-01-01' and v.timestamp < '$END') select d, count(*) votes, count(distinct who) voters, count(distinct \"pageId\") pages from v group by 1 order by 1" > votes_daily.csv & P2=$!
 q "select p.id page_id, p.\"wikidotId\" wid, p.\"currentUrl\" url, p.\"isDeleted\" is_deleted,
  (p.\"firstPublishedAt\" + interval '8 hour') pub_local,
  lv.title, lv.category, array_to_string(lv.tags,'|') tags, lv.rating, lv.\"voteCount\" vote_count, lv.\"commentCount\" comment_count, lv.\"revisionCount\" rev_count,
@@ -16,7 +15,8 @@ q "select p.id page_id, p.\"wikidotId\" wid, p.\"currentUrl\" url, p.\"isDeleted
    and a.\"userId\" is not null) attrs
 from \"Page\" p
 left join lateral (select * from \"PageVersion\" pv where pv.\"pageId\"=p.id and not pv.\"isDeleted\" order by (pv.\"validTo\" is null) desc, (pv.rating is not null) desc, pv.id desc limit 1) lv on true" | gzip -1 > pages.csv.gz & P3=$!
-q "select distinct on (pv.\"pageId\", r.\"wikidotId\") pv.\"pageId\" page_id, r.\"wikidotId\" rev_id, (r.timestamp + interval '8 hour') ts_local, r.type, r.\"userId\" user_id from \"Revision\" r join \"PageVersion\" pv on pv.id=r.\"pageVersionId\" where r.timestamp >= '2024-12-31 16:00' and r.timestamp + interval '8 hour' < '$END'" | gzip -1 > revs.csv.gz & P4=$!
+# 同一次编辑在多个 PageVersion 下各有一行；2026-04 初约 950 次编辑另有一份时间多 8 小时的副本，取较早的（UTC）
+q "select distinct on (pv.\"pageId\", r.\"wikidotId\") pv.\"pageId\" page_id, r.\"wikidotId\" rev_id, (r.timestamp + interval '8 hour') ts_local, r.type, r.\"userId\" user_id from \"Revision\" r join \"PageVersion\" pv on pv.id=r.\"pageVersionId\" where r.timestamp >= '2024-12-31 16:00' and r.timestamp + interval '8 hour' < '$END' order by pv.\"pageId\", r.\"wikidotId\", r.timestamp, pv.id desc" | gzip -1 > revs.csv.gz & P4=$!
 q "select fp.id post_id, fp.\"threadId\" thread_id, fp.\"parentId\" parent_id, fp.\"createdByWikidotId\" author_wid, fp.\"createdByType\" author_type, (fp.\"createdAt\" + interval '8 hour') ts_local,
  length(regexp_replace(coalesce(fp.\"textHtml\",''), '<[^>]+>', '', 'g')) text_len, t.\"pageId\" thread_page_id, c.title cat, t.title thread_title, t.\"createdByWikidotId\" thread_author_wid
 from \"ForumPost\" fp join \"ForumThread\" t on t.id=fp.\"threadId\" join \"ForumCategory\" c on c.id=t.\"categoryId\" where fp.\"createdAt\" >= '2024-12-31 16:00' and fp.\"createdAt\" + interval '8 hour' < '$END'" | gzip -1 > forum.csv.gz & P5=$!
@@ -30,5 +30,5 @@ q "select pv.\"pageId\" src_page_id, pr.\"linkType\" lt, pr.\"targetPath\" targe
 q "select pv.\"pageId\" page_id, extract(year from p.\"firstPublishedAt\" + interval '8 hour')::int y, regexp_replace(coalesce(pv.\"textContent\",''), '[^一-鿿]+', ' ', 'g') han
 from \"PageVersion\" pv join \"Page\" p on p.id=pv.\"pageId\" where pv.\"validTo\" is null and not pv.\"isDeleted\" and pv.tags @> array['原创'] and pv.tags && array['scp','故事','goi格式','wanderers','文章']
  and p.\"firstPublishedAt\" >= '2020-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END'" | gzip -1 > orig_text.csv.gz & P9=$!
-for p in $P1 $P2 $P3 $P4 $P5 $P6 $P7 $P8 $P9; do wait $p; done
+for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9; do wait $p; done
 ls -la; echo EXPORT_DONE

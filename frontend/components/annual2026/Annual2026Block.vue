@@ -507,7 +507,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .du .ls-v { font-size: 16px; }
   .pn { padding: 22px 26px 26px; }
   .pn-big { font-size: 52px; }
-  .ln { --ht: 236px; }
+  .ln { --ht: 330px; }
   .mr { --sum: 310px; }
   .mr-n, .mr-axis span { font-size: 12.5px; }
   .hb-k { font-size: 14px; }

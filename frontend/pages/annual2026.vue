@@ -148,8 +148,10 @@ useHead({
 
 const { $bff } = useNuxtApp()
 const { user: authUser } = useAuth()
-const { data: siteData } = await useAsyncData('annual2026-site', () => ($bff as any)('/annual-summary/2026/site.json') as Promise<A26Site>)
+const { data: siteData, refresh: refreshSite } = await useAsyncData('annual2026-site', () => ($bff as any)('/annual-summary/2026/site.json', { retry: 2, retryDelay: 300 }) as Promise<A26Site>)
 const site = computed(() => siteData.value || null)
+// 服务端那次没取到时，浏览器里再取一次，不让读者停在"暂时无法加载"
+onMounted(() => { if (!siteData.value) refreshSite() })
 
 // ---------- 小工具 ----------
 type Maybe<T> = T | false | null | undefined | 0 | ''
@@ -244,7 +246,7 @@ const sitePages = computed<A26Page[]>(() => {
     { ty: 'hero', lead: true, label: '每天都有人在投票', big: fmtInt(avg), unit: '票 / 天', sub: `最多的一天是 ${dayLabel(start, pk)}，约是平时的 ${((cv[pk] ?? 0) / avg).toFixed(1)} 倍。` },
     { ty: 'grid', lead: true, items: nn([{ v: fmtInt(avgVoters), k: '每天投票的人', d: '日均' }, quiet >= 0 && { v: dayLabel(start, quiet), k: '最安静的一天', d: `${fmtInt(cv[quiet])} 票` }]) },
     { ty: 'line', values: cv, peak: pk, marks: topDays.length ? topDays.map(d => d.day) : [pk], tag: `${dayLabel(start, pk)} · ${fmtInt(cv[pk])} 票`, labels: ['1 月', '4 月', '7 月', '10 月', '12 月'] },
-    topDays.length > 0 && { ty: 'h', text: `票数最多的 ${topDays.length} 天`, note: '当天得票最多的作品' },
+    topDays.length > 0 && { ty: 'h', text: topDays.length === 3 ? '票数最多的三天' : `票数最多的 ${topDays.length} 天`, note: '当天得票最多的作品' },
     topDays.length > 0 && { ty: 'list', items: topDays.map(d => ({ n: '', t: dayLabel(start, d.day), s: `《${d.title}》 ${d.n} 票`, sTo: `/page/${d.wid}`, v: `${fmtInt(d.votes)} 票` })) }
   ]) }))
 

@@ -5,7 +5,7 @@ A26_PYTHON=<venv>/bin/python bash scripts/annual2026/generate.sh 2026-12-25 <工
 rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/   # 发布：BFF 直接读这个目录，不用重启
 ```
 
-- 数据库只读（`q.sh` 强制 `default_transaction_read_only=on`）。全程约 4–5 分钟。
+- 数据库只读（`q.sh` 强制 `default_transaction_read_only=on`）。全程约 4 分钟。
 - 截止日含当天；2025 年对比自动取同一月日。要等截止日过完、爬虫追平后再跑。
 - `analysis/common.py` 顶部写了去重和时区口径。
 - 改了页面文字或数据后，用 `make_display_font.py` 重做标题字体子集，否则新字会退回系统字体。
@@ -15,3 +15,12 @@ rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/  
 - `favAuthors`：今年 +1 最多的作者（≥3 篇）；`author.fans`：给 TA 今年的作品 +1 最多的人（≥3 篇）。
 - `twin`：+1 作品集合的 idf 加权余弦相似度最高的人；双方各 ≥20 篇、重合 ≥10 篇、+1 数量相差不超过 3 倍。
 - `beat*`：严格小于本人的人数 / 今年该项 ≥1 的人数。
+
+## 已知的库内数据问题（统计脚本已绕开，库没有改）
+
+2026-04-02 至 04-06 之间有一次抓取写错了时区或日期：
+- 投票：1,674 票被记成 4 月 4 日，其中 581 票另有更早的正确记录（去掉），约 710 票无旁证（按比例估算，见 `APR4_MOVE`）。
+- 编辑：约 950 次编辑另有一份晚 8 小时的副本（取较早的），少量只有晚 8 小时的一份（按编号顺序改回）。
+- 页面：约 120 个页面的 `Page.firstPublishedAt` 晚了 8 小时（以建页修订为准）。
+
+2026-02-28 与 07-14 爬虫断档，当天的票记到了次日：每日曲线把两天合计平摊，"最安静的一天"不考虑这几天。

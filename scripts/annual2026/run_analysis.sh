@@ -14,4 +14,3 @@ o={}
 for f in sorted(glob.glob(sys.argv[1]+'/part/*/metrics.json')): o.update(json.load(open(f)))
 json.dump(o,open(sys.argv[1]+'/metrics.json','w'),ensure_ascii=False,indent=1); print('sections',sorted(o))
 PY
-cp "$A26_DS/votes_daily.csv" "$OUT/votes_daily.csv"
