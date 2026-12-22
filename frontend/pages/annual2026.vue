@@ -546,7 +546,7 @@ const mePages = computed<A26Page[]>(() => {
     out.push(P({ id: 'me-days', title: '每日活动', blocks: nn<A26Block>([
       { ty: 'hero', lead: true, label: '今年你来了', big: fmtInt(ad), unit: '天', sub: (u.streak || 0) > 1 ? `最长一次连着来了 ${u.streak} 天，从 ${monthOf(bestStart)} 月开始。` : undefined },
       { ty: 'grid', lead: true, cols: 3, wcols: 3, items: nn([
-        busiest && { v: md(isoDay(start, busiest.day)), k: '操作最多的一天', d: `${busiest.n} 次${busiest.day === sitePeak ? ' · 和全站同一天' : ''}`, dot: PAL.orange },
+        busiest && { v: md(isoDay(start, busiest.day)), k: '最忙的一天', d: `${busiest.n} 次${busiest.day === sitePeak ? ' · 和全站同一天' : ''}`, dot: PAL.orange },
         { v: String(months), u: '个月', k: '来过的月份' }
       ]) },
       { ty: 'cal', days, start, hi: busiest?.day ?? -1, color: PAL.orange },
