@@ -888,17 +888,12 @@ async function loadUserIdMap(
 // ── Helpers ──
 
 /**
- * 将 Date 转为 YYYY-MM-DD 字符串（Asia/Shanghai 时区的日期）
- * 用于 Vote.timestamp — V1 存储为 midnight UTC (`YYYY-MM-DD 00:00:00`)
- * 直接传字符串给 SQL，避免 JS Date 的时区转换问题
+ * 将 Date 转为 UTC 日期的 YYYY-MM-DD 字符串，用于 Vote.timestamp。
+ * 主同步写入的是 UTC 日期的零点（`YYYY-MM-DD 00:00:00`），这里必须用同一口径，
+ * 否则北京时间 0–8 点发现的票会比主同步晚记一天，同一票留下两行。
  */
-function toVoteDateString(date: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+export function toVoteDateString(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
