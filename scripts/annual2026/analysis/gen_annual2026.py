@@ -99,7 +99,6 @@ evergreen = [dict(votes=int(x['votes']), **page_ref(x['slug']))
 PICKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'picks.json'), encoding='utf-8'))
 # 竞赛：电竞子赛道并入电子游戏竞赛；正式名称、起止日期、海报取自各竞赛的中心页（picks.json）
 CONTEST = {x['tag']: x for x in PICKS['contests']}
-IMG_SIZE = pd.read_csv(os.path.join(DS, 'images.csv.gz')).drop_duplicates('asset').set_index('asset')[['w', 'h']]
 def contest_key(t):
     return '2026电子游戏竞赛' if t.startswith('_2026电竞') else t
 w26c = p[p.work & P26(p.pub_local) & p.original].copy()  # 只算原创参赛作品
@@ -113,9 +112,8 @@ for tag, g in ce.groupby('ctags'):
     if tag not in CONTEST:  # 新出现的竞赛标签：先用投稿时间的 P10–P90 顶着，提醒补进 picks.json
         print('contest without official info', tag, len(g))
     c_ = CONTEST.get(tag) or dict(name=tag.replace('2026', ''), start=str(g.pub_local.quantile(0.1).date()), end=str(g.pub_local.quantile(0.9).date()), hub=None)
-    a_ = c_.get('poster')
-    contests.append(dict(tag=tag, name=c_['name'], entries=len(g), hub=c_['hub'], **(dict(poster=[a_, int(IMG_SIZE.w[a_]), int(IMG_SIZE.h[a_])]) if a_ in IMG_SIZE.index else {}),
-                         **({'pos': c_['pos']} if 'pos' in c_ else {}), authors=len({c for cs in g.creators for c in cs}), first=c_['start'], last=c_['end'],
+    contests.append(dict(tag=tag, name=c_['name'], entries=len(g), hub=c_['hub'], **{k: c_[k] for k in ('poster', 'pos') if k in c_},
+                         authors=len({c for cs in g.creators for c in cs}), first=c_['start'], last=c_['end'],
                          median=float(live.rating.median()) if len(live) else None))
 contests.sort(key=lambda x: x['first'])
 fr = site2['forum_response']

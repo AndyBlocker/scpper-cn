@@ -344,11 +344,11 @@ const clock = computed(() => {
   .ct-a i { width: 18px; margin: 10px 0; border-radius: 9px; }
   .ct-b { flex-direction: row; min-height: 268px; border-radius: 10px; }
   .ct li:nth-child(even) .ct-b { flex-direction: row-reverse; }
-  .ct-p { flex: 0 0 48%; position: relative; }
+  .ct-p { flex: 0 0 57%; position: relative; }
   .ct-p img { position: absolute; inset: 0; max-height: none; }
   .ct-p span { font-size: 92px; }
   .ct-t { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 26px 34px; }
-  .ct-n { font-size: 32px; }
+  .ct-n { font-size: 28px; }
   .ct-v { font-size: 20px; margin-top: 8px; }
   .ct-v b { font-size: 84px; }
   .ct-v span { font-size: 16px; }
