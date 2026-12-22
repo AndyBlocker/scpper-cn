@@ -13,6 +13,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *  # noqa
 from extras import site_extras, user_extras
+from features import site_features
 
 DEST = os.path.join(OUT, os.environ.get('A26_DEST', 'annual2026'))
 os.makedirs(os.path.join(DEST, 'users'), exist_ok=True)
@@ -185,6 +186,13 @@ ms = live26.assign(m=live26.pub_local.dt.month, ci=live26.cat.map(code), k=(~liv
 SITE['mosaic'] = '|'.join(''.join((str(c) if k == 0 else 'abcdef'[c]) for c, k in zip(g.ci, g.k)) for _, g in ms.groupby('m'))
 
 SITE['extra'] = site_extras(p, v, f, u)
+SITE['features'] = site_features(live26, work_row)
+# 每场竞赛分数最高的参赛作品
+_ce = ce[~ce.is_deleted].sort_values(['rating', 'page_id'], ascending=[False, True])
+for c_ in SITE['contests']:
+    r_ = next(_ce[_ce.ctags == c_['tag']].itertuples(), None)
+    if r_ is not None:
+        c_['top'] = work_row(r_)
 
 import sys as _sys
 if '--site-only' in _sys.argv:
@@ -316,6 +324,10 @@ vg = dict(tuple(vn.groupby('uid')))
 fg = dict(tuple(ff.groupby('uid')))
 rg = dict(tuple(rr.groupby('uid')))
 cg = dict(tuple(cre.groupby('creators')))
+# 换过账号、或作品后来才署到这个账号名下的人，最早作品会早于账号的首次活动：加入时间以作品为准
+_fw = p[p.work].explode('creators').dropna(subset=['creators'])
+first_work = _fw.groupby(_fw.creators.astype(int)).pub_local.min().to_dict()
+n_fw = 0
 users_all = set(vg) | set(fg) | set(rg) | set(cg)
 site_old_median = usr['u_archaeology']['old_share']['0.5']
 
@@ -334,9 +346,14 @@ for uid in users_all:
     wid = int(wid)
     o = dict(v=1, year=2026, asOf=AS_OF, wid=wid, name=uid2name.get(uid) or str(wid))
     ex = EXTRA.get(int(uid), {})
-    fl = first_local.get(uid)
+    fl, ft, approx = first_local.get(uid), first_type.get(uid), bool(first_approx.get(uid, False))
+    fw = first_work.get(int(uid))
+    if fw is not None and isinstance(fl, pd.Timestamp) and not pd.isna(fl) and fw.normalize() < fl.normalize():
+        approx = approx or fw.year < fl.year
+        fl, ft = fw, 'attribution'
+        n_fw += 1
     o['since'] = int(fl.year) if isinstance(fl, pd.Timestamp) and not pd.isna(fl) else None
-    if o['since'] and bool(first_approx.get(uid, False)):
+    if o['since'] and approx:
         o['sinceApprox'] = True  # 首次出现落在旧票集中记账日，真实时间可能更早
     # calendar
     if uid in calc.index.get_level_values(0):
@@ -386,6 +403,9 @@ for uid in users_all:
                   supporters=int(sup.get(uid, 0)), supNewShare=(float(supnew.get(uid)) if uid in supnew.index else None),
                   citedBy=int(cited.get(uid, 0)))
         au['top'] = [dict(title=t, rating=int(rt), wid=int(w), kind=k) for t, rt, w, k in zip(live.title, live.rating, live.wid, live.kind)][:3]
+        # 时间线：最多 10 篇，多于 10 篇时取分数最高的，按发表日期排列
+        tl = live.head(10).sort_values('pub_local')
+        au['list'] = [dict(title=x.title, rating=int(x.rating), wid=int(x.wid), kind=x.kind, cat=x.cat, d=str(x.pub_local.date())) for x in tl.itertuples()]
         if uid in fans: au['fans'] = fans[uid]
         o['author'] = au
     o['reencounter'] = int(reenc.get(uid, 0))
@@ -393,7 +413,7 @@ for uid in users_all:
     if 'back' in ex: o['back'] = ex['back']
     # newcomer
     if isinstance(fl, pd.Timestamp) and START <= fl < END:
-        nc = dict(first=str(fl.date()), type=first_type.get(uid))
+        nc = dict(first=str(fl.date()), type=ft)
         g = fg.get(uid)
         if g is not None: nc['daysToPost'] = int((g.ts_local.min() - fl).days)
         g = cg.get(uid)
@@ -411,4 +431,5 @@ json.dump(SITE, open(os.path.join(DEST, 'site.json'), 'w'), ensure_ascii=False, 
 json.dump(dict(year=2026, asOf=AS_OF, demo=True, userCount=written, generatedAt=pd.Timestamp.now().isoformat()),
           open(os.path.join(DEST, 'meta.json'), 'w'), ensure_ascii=False)
 from user_dist import patch as _ud; _ud(DEST)
+print('since moved to first work', n_fw)
 print('users written', written)

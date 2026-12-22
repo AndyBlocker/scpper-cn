@@ -157,13 +157,76 @@
       </div>
     </div>
 
-    <div v-else-if="b.ty === 'tl'" class="tl">
-      <div class="tl-axis"><span v-for="t in b.ticks" :key="t.t" :style="{ left: `${t.x * 100}%` }">{{ t.t }}</span></div>
-      <div v-for="c in b.items" :key="c.k" class="tl-row">
-        <div class="tl-head"><span class="tl-k">{{ c.k }}</span><small v-if="c.s">{{ c.s }}</small><b class="num">{{ c.n }}</b></div>
-        <div class="tl-track"><i class="tl-bar" :style="{ left: `${c.x0 * 100}%`, width: `${Math.max(1.4, (c.x1 - c.x0) * 100)}%`, background: c.c }" /></div>
+    <!-- 纵向时间轴：左边日期，中间一条线，右边内容 -->
+    <ol v-else-if="b.ty === 'vtl'" class="vt">
+      <li v-for="(r, i) in b.items" :key="i">
+        <span class="vt-k num">{{ r.k }}</span>
+        <i class="vt-dot" :style="{ background: r.c || '#fff' }" />
+        <div class="vt-b">
+          <p class="vt-t">
+            <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
+            <b v-if="r.v" class="num">{{ r.v }}</b>
+          </p>
+          <p v-if="r.s" class="vt-s"><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></p>
+          <p v-if="r.x" class="vt-x"><span>{{ r.x.k }}</span><NuxtLink :to="r.x.to" target="_blank">{{ r.x.t }}</NuxtLink><b class="num">{{ r.x.v }}</b></p>
+        </div>
+      </li>
+    </ol>
+
+    <!-- 作品开头的一句话 -->
+    <div v-else-if="b.ty === 'quotes'" class="qt">
+      <figure v-for="q in b.items" :key="q.to">
+        <blockquote>{{ q.q }}</blockquote>
+        <figcaption><NuxtLink :to="q.to" target="_blank">{{ q.t }}</NuxtLink><span>{{ q.s }}</span></figcaption>
+      </figure>
+    </div>
+
+    <!-- 面积图：格子越大篇数越多 -->
+    <div v-else-if="b.ty === 'tree'" class="tr" role="img" :aria-label="b.items.map(t => `${t.k} ${t.n} 篇`).join('，')">
+      <div v-for="t in treeCells" :key="t.k" :style="{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }">
+        <p :style="{ background: t.c, color: t.fg }"><span>{{ t.k }}</span><b class="num">{{ t.n }}</b></p>
       </div>
     </div>
+
+    <ul v-else-if="b.ty === 'bubbles'" class="bb">
+      <li v-for="(w, i) in b.items" :key="w.k" :class="{ top: i === 0 }" :style="{ '--d': Math.sqrt(w.n / (b.items[0]?.n || 1)).toFixed(3) }">
+        <span>{{ w.k }}</span><b class="num">{{ fmtInt(w.n) }}</b>
+      </li>
+    </ul>
+
+    <!-- 书架：一层是一个月，一本是一篇，书越高字数越多 -->
+    <div v-else-if="b.ty === 'shelf'" class="sf">
+      <ul class="vs-legend"><li v-for="l in b.legend" :key="l.k"><i :style="{ background: l.c }" />{{ l.k }}</li></ul>
+      <div v-for="r in b.rows" :key="r.k" class="sf-row">
+        <span class="sf-k num">{{ r.k }}</span>
+        <div class="sf-b" role="img" :aria-label="`${r.k} 月 ${r.books.length} 篇`"><i v-for="(x, i) in r.books" :key="i" :style="{ width: `calc(${100 / b.max}% - 1.5px)`, height: `${x.h * 100}%`, background: x.c }" /></div>
+        <span class="sf-n num">{{ r.books.length }}</span>
+      </div>
+    </div>
+
+    <div v-else-if="b.ty === 'gallery'" class="ga">
+      <figure v-for="g in b.items" :key="g.src">
+        <NuxtLink :to="g.to" target="_blank"><img :src="g.src" :width="g.w" :height="g.h" :alt="g.t" loading="lazy" decoding="async"></NuxtLink>
+        <figcaption><NuxtLink :to="g.to" target="_blank">{{ g.t }}</NuxtLink><span>{{ g.s }}</span></figcaption>
+      </figure>
+    </div>
+
+    <!-- 特色作品卡片 -->
+    <div v-else-if="b.ty === 'feats'" class="fe" :class="`n${b.items.length}`" :style="{ '--fbg': b.bg, '--ffg': b.fg }">
+      <NuxtLink v-for="f in b.items" :key="f.k" :to="f.to" target="_blank">
+        <span class="fe-k">{{ f.k }}</span>
+        <span class="fe-v num">{{ f.v }}<small>{{ f.u }}</small></span>
+        <span class="fe-t">{{ f.t }}</span>
+        <span v-if="f.s" class="fe-s">{{ f.s }}</span>
+      </NuxtLink>
+    </div>
+
+    <!-- 单篇海报 -->
+    <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :style="{ background: b.bg, color: b.fg }">
+      <span class="po-k">{{ b.k }}</span>
+      <span class="po-t" :style="{ '--len': textLen(b.t) }">{{ b.t }}</span>
+      <span class="po-f"><span>{{ b.s }}</span><b class="num">{{ b.v }}</b></span>
+    </NuxtLink>
 
     <div v-else-if="b.ty === 'words'" class="wd">
       <div v-for="w in b.items" :key="w.k" class="wd-row">
@@ -252,6 +315,44 @@ function wallScale(n: number, items: { n: number }[]) {
   const hi = Math.max(...v)
   return hi > lo ? ((Math.sqrt(n) - lo) / (hi - lo)).toFixed(3) : '0.5'
 }
+// 面积图：按 squarified treemap 切分，画布宽高比固定，格子尽量接近正方形
+const TREE_W = 100
+const TREE_H = 112
+const treeCells = computed(() => {
+  const b = props.b
+  if (b.ty !== 'tree') return []
+  const items = b.items.filter(x => x.n > 0)
+  const total = items.reduce((a, x) => a + x.n, 0) || 1
+  const k = (TREE_W * TREE_H) / total
+  const worst = (row: number[], side: number) => {
+    const sum = row.reduce((a, v) => a + v, 0)
+    return Math.max(...row.map(v => Math.max((side * side * v) / (sum * sum), (sum * sum) / (side * side * v))))
+  }
+  const out: { k: string; n: number; c: string; fg: string; x: number; y: number; w: number; h: number }[] = []
+  let x = 0
+  let y = 0
+  let w = TREE_W
+  let h = TREE_H
+  let i = 0
+  while (i < items.length) {
+    const side = Math.min(w, h)
+    const row = [items[i]!.n * k]
+    let j = i + 1
+    while (j < items.length && worst([...row, items[j]!.n * k], side) <= worst(row, side)) row.push(items[j++]!.n * k)
+    const thick = row.reduce((a, v) => a + v, 0) / side
+    let at = 0
+    row.forEach((v, r) => {
+      const it = items[i + r]!
+      const len = v / thick
+      const [cx, cy, cw, ch] = w <= h ? [x + at, y, len, thick] : [x, y + at, thick, len]
+      out.push({ ...it, x: cx, y: (cy / TREE_H) * 100, w: cw, h: (ch / TREE_H) * 100 })
+      at += len
+    })
+    if (w <= h) { y += thick; h -= thick } else { x += thick; w -= thick }
+    i = j
+  }
+  return out
+})
 const colSum = (col: { v: number }[]) => col.reduce((a, g) => a + g.v, 0)
 const sMax = computed(() => (props.b.ty === 'vstack' ? Math.max(1, ...props.b.items.map(colSum)) : 1))
 // 最大余数法取整，保证正好 100 格
@@ -325,7 +426,7 @@ const calRows = computed(() => {
 
 /* hero */
 .hero-k { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.45; }
-.hero-v { margin: 6px 0 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; row-gap: 6px; }
+.hero-v { margin: 6px 0 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; row-gap: 16px; }
 .big { font-weight: 900; font-size: 96px; line-height: 1; letter-spacing: -.045em; font-variant-numeric: proportional-nums; }
 /* 文字型主角：一行放得下就尽量大，--len 是估算的字宽 */
 .big.txt { font-family: var(--a26-num); font-size: clamp(34px, calc((100vw - 48px) / var(--len)), 96px); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
@@ -455,16 +556,87 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .ls-t small a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ls-v { font-weight: 900; font-size: 18px; white-space: nowrap; }
 
-/* 时间轴 */
-.tl-axis { position: relative; height: 22px; border-bottom: 2px solid currentColor; font-size: 11px; font-weight: 700; }
-.tl-axis span { position: absolute; top: 0; opacity: .75; white-space: nowrap; }
-.tl-row { padding: 12px 0; border-bottom: 2px solid currentColor; }
-.tl-head { display: flex; align-items: baseline; gap: 10px; }
-.tl-k { font-size: 16px; font-weight: 900; font-family: var(--a26-disp); white-space: nowrap; }
-.tl-head small { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; opacity: .7; }
-.tl-head b { margin-left: auto; font-size: 18px; font-weight: 900; white-space: nowrap; }
-.tl-track { position: relative; height: 16px; margin-top: 8px; border-radius: 5px; background: color-mix(in srgb, currentColor 8%, transparent); }
-.tl-bar { position: absolute; top: 0; bottom: 0; border-radius: 5px; min-width: 6px; transform-origin: left center; animation: a26-gx linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+/* 纵向时间轴 */
+.vt { list-style: none; margin: 0; padding: 0; }
+.vt li { position: relative; display: grid; grid-template-columns: 50px 16px minmax(0, 1fr); column-gap: 13px; padding-bottom: 26px; }
+.vt li:last-child { padding-bottom: 0; }
+.vt li::before { content: ''; position: absolute; left: 69.5px; top: 12px; bottom: -12px; width: 3px; background: currentColor; }
+.vt li:last-child::before { display: none; }
+.vt-k { text-align: right; font-size: 17px; font-weight: 900; line-height: 24px; white-space: nowrap; }
+.vt-dot { position: relative; width: 16px; height: 16px; margin-top: 4px; border-radius: 50%; box-shadow: 0 0 0 3px #0e0e0e; }
+.vt-b { min-width: 0; }
+.vt-t { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-family: var(--a26-disp); font-size: 17px; font-weight: 900; line-height: 24px; }
+.vt-t > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.vt a { color: inherit; text-decoration: none; }
+.vt a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.vt-t b { flex: none; font-size: 19px; }
+.vt-s { margin: 1px 0 0; font-size: 13px; font-weight: 700; opacity: .72; }
+.vt .vt-s a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.vt-x { margin: 9px 0 0; padding: 9px 13px; display: flex; align-items: baseline; gap: 10px; border-radius: 10px; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 13px; font-weight: 700; }
+.vt-x span { flex: none; opacity: .7; }
+.vt-x a { flex: 1; min-width: 0; font-weight: 900; }
+.vt-x b { font-weight: 900; }
+
+/* 开头第一句 */
+.qt { display: grid; gap: 14px; }
+.qt figure { margin: 0; padding: 20px 20px 16px; border-radius: 20px 20px 20px 4px; background: #fff; color: #0e0e0e; width: 88%; box-sizing: border-box; }
+.qt figure:nth-child(even) { justify-self: end; border-radius: 20px 20px 4px 20px; background: #0e0e0e; color: #fff; }
+.qt blockquote { margin: 0; font-family: var(--a26-disp); font-size: 25px; font-weight: 900; line-height: 1.4; text-wrap: balance; }
+.qt figcaption { margin-top: 14px; display: flex; flex-wrap: wrap; column-gap: 10px; font-size: 13px; font-weight: 700; }
+.qt figcaption a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.qt figcaption span { opacity: .65; }
+
+/* 面积图 */
+.tr { position: relative; aspect-ratio: 100 / 112; margin: -2px; }
+.tr > div { container-type: size; position: absolute; box-sizing: border-box; padding: 2px; }
+.tr p { margin: 0; height: 100%; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 7px 8px; border-radius: 8px; line-height: 1.15; }
+.tr span { font-family: var(--a26-disp); font-size: clamp(11px, min(15cqw, 18cqh), 26px); font-weight: 900; }
+.tr b { font-size: clamp(14px, min(32cqw, 32cqh), 56px); font-weight: 900; }
+
+/* 气泡：面积对应篇数 */
+.bb { list-style: none; margin: 0; padding: 0; container-type: inline-size; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.bb li { width: calc(29cqw * var(--d)); aspect-ratio: 1; box-sizing: border-box; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; color: #0e0e0e; }
+.bb li.top { background: #0e0e0e; color: #fff; }
+.bb span { font-family: var(--a26-disp); font-size: calc(4.6cqw * var(--d)); font-weight: 900; white-space: nowrap; }
+.bb b { font-size: calc(6.4cqw * var(--d)); font-weight: 900; line-height: 1.15; }
+
+/* 书架 */
+.sf-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 24px; column-gap: 10px; align-items: end; margin-top: 12px; }
+.sf .vs-legend { margin-bottom: 20px; }
+.sf-k, .sf-n { font-size: 14px; font-weight: 900; line-height: 1; padding-bottom: 3px; }
+.sf-k { text-align: right; }
+.sf-n { opacity: .7; }
+.sf-b { display: flex; align-items: flex-end; gap: 1.5px; height: 44px; border-bottom: 4px solid currentColor; }
+.sf-b i { flex: none; border-radius: 1.5px 1.5px 0 0; }
+
+/* 画廊 */
+.ga { columns: 2; column-gap: 12px; }
+.ga figure { margin: 0 0 18px; break-inside: avoid; }
+.ga img { display: block; width: 100%; height: auto; border-radius: 6px; background: #fff; }
+.ga figcaption { margin-top: 7px; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.ga figcaption a { display: block; color: inherit; text-decoration: none; font-family: var(--a26-disp); font-size: 13px; font-weight: 900; overflow-wrap: anywhere; }
+.ga figcaption a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ga figcaption span { opacity: .7; }
+
+/* 特色作品 */
+.fe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fe > a { display: flex; flex-direction: column; min-height: 168px; box-sizing: border-box; padding: 16px; border-radius: 18px; background: #fff; color: #0e0e0e; box-shadow: inset 0 0 0 2px #0e0e0e; text-decoration: none; }
+.fe > a:first-child { background: var(--fbg); color: var(--ffg); }
+.fe.n1 > a, .fe.n3 > a:first-child { grid-column: 1 / -1; }
+.fe-k { font-size: 13px; font-weight: 700; }
+.fe-v { margin: 2px 0 14px; font-size: 38px; font-weight: 900; line-height: 1.1; letter-spacing: -.02em; }
+.fe-v small { margin-left: 4px; font-family: var(--a26-disp); font-size: 15px; letter-spacing: 0; }
+.fe-t { margin-top: auto; font-family: var(--a26-disp); font-size: 16px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
+.fe > a:hover .fe-t { text-decoration: underline; text-underline-offset: 3px; }
+.fe-s { margin-top: 2px; font-size: 12px; font-weight: 700; opacity: .7; overflow-wrap: anywhere; }
+
+/* 单篇海报 */
+.po { display: flex; flex-direction: column; min-height: 230px; box-sizing: border-box; padding: 18px 20px; border-radius: 18px; text-decoration: none; container-type: inline-size; }
+.po-k { font-size: 13px; font-weight: 700; }
+.po-t { margin: 12px 0 24px; font-family: var(--a26-disp); font-size: clamp(27px, calc(100cqw / var(--len)), 76px); font-weight: 900; line-height: 1.16; overflow-wrap: anywhere; text-wrap: balance; }
+.po:hover .po-t { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.po-f { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-size: 14px; font-weight: 700; }
+.po-f b { font-size: 44px; font-weight: 900; line-height: 1; letter-spacing: -.03em; }
 
 /* 并排排行 */
 .du { display: grid; gap: 40px; }
@@ -532,14 +704,18 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .gd.l .gd-v { font-size: 46px; }
   .gd.s .gd-v { font-size: 28px; }
   .gd-k { font-size: 15px; }
-  .gd-d, .ls-t small, .tl-head small, .wd-s { font-size: 13px; }
+  .gd-d, .ls-t small, .wd-s { font-size: 13px; }
   .pn-k { font-size: 15px; }
   .pn-note { font-size: 15px; }
-  .axis-l, .vb-labels, .tl-axis { font-size: 12.5px; }
+  .axis-l, .vb-labels { font-size: 12.5px; }
   .ln-tag, .vb-tag { font-size: 13.5px; }
   .st-legend li { font-size: 16px; }
   .st-legend b { font-size: 20px; }
-  .tl-k { font-size: 18px; }
+  .vt-t { font-size: 19px; }
+  .vt-t b { font-size: 21px; }
+  .qt blockquote { font-size: 28px; }
+  .sf-b { height: 52px; }
+  .ga { columns: 3; }
   .pr-row { grid-template-columns: 64px minmax(0, 1fr) 124px; }
   .pr-k, .pr-v { font-size: 15px; }
   .hd { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; }
@@ -574,6 +750,6 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blk, .bar-x, .bar-y.up, .bar-y.dn, .st-bar, .ln-plot svg, .tl-bar, .dt, .cal { animation: none; }
+  .blk, .bar-x, .bar-y.up, .bar-y.dn, .st-bar, .ln-plot svg, .dt, .cal { animation: none; }
 }
 </style>

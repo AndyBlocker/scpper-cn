@@ -38,7 +38,7 @@ export interface A26Site {
     hours: number[]
     critique: { rate: number; waitH: number; unanswered: number }
   }
-  contests: { tag: string; name?: string; entries: number; authors: number; first: string; last: string; median: number | null }[]
+  contests: { tag: string; name?: string; entries: number; authors: number; first: string; last: string; median: number | null; top?: A26Work }[]
   contestStrata: { veteran: Pair; debut: Pair }
   firstWorks: {
     debutRate: number; debutCi: Pair; debutN: number; otherRate: number; otherCi: Pair; otherN: number
@@ -58,9 +58,25 @@ export interface A26Site {
   topWorks: { original: A26Work[]; translation: A26Work[] }
   mosaic: string
   extra?: A26Extra
+  features?: A26Features
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
 
+export type A26Feat = A26Work & { n: number }
+/** 各类别自己的内容，见 scripts/annual2026/analysis/features.py */
+export interface A26Features {
+  monthTop: (A26Work & { m: number })[]
+  /** 按类别的原创之最：汉字数、评论数、修改次数、合著人数 */
+  feats: Record<string, Record<'longest' | 'discussed' | 'revised' | 'coauthors', A26Feat>>
+  lengthByCat: Record<string, number>
+  goi: { orgs: number; top: [string, number][]; rest: number }
+  /** books = [典籍, 篇数, 作者数]；shelf 每篇一本 = [月, 汉字数, 典籍序号]，-1 翻译，-2 未归入典籍 */
+  library: { books: [string, number, number][]; shelf: [number, number, number][] }
+  scpTags: [string, number][]
+  magazine: { title: string; n: number; wid: number } | null
+  quotes: (A26Work & { q: string })[]
+  gallery: (A26Work & { asset: number; w: number; h: number })[]
+}
 /** 补充数据，见 scripts/annual2026/analysis/extras.py */
 export interface A26Extra {
   /** 新人第一次投票那天投过的页面；n 是人数，votes / down 是这个页面今年的全部票和 −1 */
@@ -161,6 +177,8 @@ export interface A26User {
     works: number; originals: number; translations: number; live: number
     supporters: number; supNewShare: number | null; citedBy: number
     top: { title: string; rating: number; wid: number; kind: string }[]
+    /** 最多 10 篇，按发表日期排列 */
+    list?: { title: string; rating: number; wid: number; kind: string; cat: string; d: string }[]
     /** 今年给 TA 的作品投 +1 最多的人（≥3 篇） */
     fans?: A26Tie[]
   }
@@ -239,7 +257,15 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'hundred'; items: { k: string; v: number; label: string; c: string }[] }
   | { ty: 'list'; items: A26Row[] }
   | { ty: 'duo'; cells: { text: string; note?: string; items: A26Row[] }[] }
-  | { ty: 'tl'; items: { k: string; s?: string; x0: number; x1: number; n: string; c: string }[]; ticks: { x: number; t: string }[] }
+  /** 纵向时间轴：k 是日期或月份，x 是附带的一篇作品 */
+  | { ty: 'vtl'; items: { k: string; t: string; to?: string; s?: string; sTo?: string; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
+  | { ty: 'quotes'; items: { q: string; t: string; to: string; s: string }[] }
+  | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
+  | { ty: 'bubbles'; items: { k: string; n: number }[] }
+  | { ty: 'shelf'; rows: { k: string; books: { h: number; c: string }[] }[]; max: number; legend: { k: string; c: string }[] }
+  | { ty: 'gallery'; items: { src: string; w: number; h: number; t: string; to: string; s: string }[] }
+  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; to: string; s?: string }[]; bg: string; fg: string }
+  | { ty: 'poster'; k: string; v: string; t: string; to: string; s: string; bg: string; fg: string }
   | { ty: 'words'; items: { k: string; x: string; s: string }[] }
   | { ty: 'wall'; items: { k: string; n: number }[]; unit?: string }
   | { ty: 'blanks' }
