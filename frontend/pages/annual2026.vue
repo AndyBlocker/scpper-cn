@@ -50,15 +50,23 @@
               <svg viewBox="0 0 390 250" preserveAspectRatio="none"><path d="M-20 120 C 60 60, 150 180, 230 110 S 360 60, 420 120 L 420 210 C 340 150, 250 260, 170 190 S 40 160, -20 220 Z" /></svg>
               <span>你的 2026</span>
             </div>
-            <div class="bn-body">
+            <div class="bn-body" :class="{ two: !me && noRecord && !noRecord.name }">
               <template v-if="me">
                 <p class="bn-name">{{ me.name }}</p>
                 <p v-if="sinceLine" class="bn-sub">{{ sinceLine }}</p>
                 <button v-if="mePages.length" type="button" class="pill ink" @click="goId(mePages[0]!.id)">往下看 <span aria-hidden="true">↓</span></button>
               </template>
+              <template v-else-if="noRecord">
+                <p class="bn-name">{{ noRecord.name || '还没有记录' }}</p>
+                <p class="bn-sub">1 月 1 日到 {{ asOfLabel }}，{{ noRecord.name ? '没有投票、回帖或编辑的记录。' : '没有找到你的投票、回帖或编辑。' }}<template v-if="!noRecord.name"><br>投一票，明年这里就有你了。</template></p>
+                <div v-if="!noRecord.name && topThree.length" class="bn-list">
+                  <Annual2026Block :b="{ ty: 'h', text: '今年分数最高的三篇原创' }" />
+                  <Annual2026Block :b="{ ty: 'list', items: topThree }" />
+                </div>
+              </template>
               <p v-else class="bn-sub">输入 Wikidot 用户名，查看个人数据。</p>
               <ClientOnly>
-                <Annual2026UserPicker :busy="userLoading" :message="userError" :my-wid="myWid" :label="me ? '换一个人' : '你的用户名'" @pick="pickUser" />
+                <Annual2026UserPicker :busy="userLoading" :message="userError" :my-wid="myWid" :label="me ? '换一个人' : noRecord ? '看别人的' : '你的用户名'" @pick="pickUser" />
               </ClientOnly>
             </div>
           </div>
@@ -82,10 +90,11 @@
                 <button type="button" class="pill line" @click="copyLink">{{ copied ? '链接已复制' : '复制链接' }}</button>
                 <button type="button" class="txtbtn" @click="goId('you')">换一个人看</button>
               </template>
-              <button v-else type="button" class="pill solid" :disabled="userLoading" @click="seeMine">看我的数据</button>
-              <NuxtLink to="/" class="txtbtn">去 SCPPER 看完整数据</NuxtLink>
+              <button v-else type="button" class="pill solid" :disabled="userLoading" @click="seeMine">{{ noRecord ? '看别人的数据' : '看我的数据' }}</button>
+              <NuxtLink to="/" target="_blank" class="txtbtn">去 SCPPER 看完整数据</NuxtLink>
               <button type="button" class="txtbtn" @click="go(0)">回到开头</button>
             </div>
+            <input v-if="me && manualLink" class="end-link" type="text" readonly :value="manualLink" aria-label="个人页链接" @focus="($event.target as HTMLInputElement).select()">
             <div class="end-note">
               <p class="b">口径说明</p>
               <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。全站的作品数不含已经删除的。新人的第一票按第一次投票那天算，同一天投的几篇都算。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只用原创，去掉了虚词、代码和用户名；评论按条计，同一条里重复只算一次。</p>
@@ -499,6 +508,9 @@ const sitePages = computed<A26Page[]>(() => {
 const me = ref<A26User | null>(null)
 const userLoading = ref(false)
 const userError = ref<string | null>(null)
+/** 今年没有任何记录的人；name 为空表示是读者自己（从 ?u= 或“看我的”进来） */
+const noRecord = ref<{ name: string } | null>(null)
+const topThree = computed(() => (site.value?.topWorks.original || []).slice(0, 3).map((w, i) => ({ n: String(i + 1), t: w.title, to: `/page/${w.wid}`, s: authorLine(w), v: signed(w.rating) })))
 const myWid = computed(() => {
   const w = (authUser.value as any)?.linkedWikidotId
   return typeof w === 'number' ? w : null
@@ -829,6 +841,7 @@ const deckRef = ref<HTMLElement | null>(null)
 const active = ref(0)
 const indexOpen = ref(false)
 const copied = ref(false)
+const manualLink = ref('')
 const cur = computed(() => pages.value[active.value] || pages.value[0]!)
 let raf = 0
 
@@ -856,11 +869,13 @@ function goId(id: string) {
   if (i >= 0) go(i)
 }
 
-async function loadUser(wid: number, jump: boolean) {
+async function loadUser(wid: number, jump: boolean, name = '') {
   userLoading.value = true
   userError.value = null
   try {
     me.value = await ($bff as any)(`/annual-summary/2026/users/${wid}.json`) as A26User
+    noRecord.value = null
+    manualLink.value = ''
     const url = new URL(window.location.href)
     url.searchParams.set('u', String(wid))
     window.history.replaceState(window.history.state, '', url.toString())
@@ -869,13 +884,18 @@ async function loadUser(wid: number, jump: boolean) {
     if (jump) goId(mePages.value[0]?.id || 'you')
   } catch (e: any) {
     const status = e?.response?.status ?? e?.statusCode
-    userError.value = status === 404 ? '没找到这个用户 2026 年的活动。' : '加载失败，请稍后再试。'
+    if (status === 404) {
+      me.value = null
+      noRecord.value = { name }
+      await nextTick()
+      syncActive()
+    } else userError.value = '加载失败，请稍后再试。'
     if (jump) goId('you')
   } finally {
     userLoading.value = false
   }
 }
-function pickUser(h: { wikidotId: number }) { loadUser(h.wikidotId, true) }
+function pickUser(h: { wikidotId: number; displayName: string }) { loadUser(h.wikidotId, true, h.displayName) }
 function seeMine() {
   if (me.value) return goId(mePages.value[0]?.id || 'you')
   if (myWid.value) return loadUser(myWid.value, true)
@@ -885,12 +905,28 @@ function seeMine() {
 async function copyLink() {
   if (!me.value) return
   const url = `${window.location.origin}/annual2026?u=${me.value.wid}`
+  if (!await copyText(url)) { manualLink.value = url; return }
+  copied.value = true
+  setTimeout(() => { copied.value = false }, 2000)
+}
+// 嵌在 Wikidot 的 iframe 里时剪贴板接口会被浏览器拒绝，退回选中文字再复制的老办法
+async function copyText(text: string) {
   try {
-    await navigator.clipboard.writeText(url)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 2000)
+    await navigator.clipboard.writeText(text)
+    return true
   } catch {
-    window.prompt?.('复制这个链接', url)
+    const back = document.activeElement as HTMLElement | null
+    const el = document.createElement('textarea')
+    el.value = text
+    el.setAttribute('readonly', '')
+    el.style.cssText = 'position:fixed;top:0;left:0;opacity:0'
+    document.body.append(el)
+    el.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    el.remove()
+    back?.focus({ preventScroll: true })
+    return ok
   }
 }
 
@@ -1014,6 +1050,8 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 .bn-body { padding: 24px 24px 0; display: grid; gap: 16px; justify-items: start; }
 .bn-name { margin: 0; font-family: var(--a26-disp); font-size: 34px; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
 .bn-sub { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.7; }
+.bn-list { --gut: 0px; width: min(560px, 100%); margin-top: 12px; }
+.end-link { box-sizing: border-box; width: min(560px, 100%); height: 48px; margin-top: 14px; padding: 0 16px; border: 2px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 15px; }
 
 /* 结尾 */
 .fin { padding: 24px 20px 0; max-width: 760px; margin: 0 auto; }
@@ -1069,6 +1107,9 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
   .bn-ribbon span { font-size: clamp(56px, 6.4vw, 96px); }
   .bn-body { max-width: 1280px; width: 100%; margin: 0 auto; padding: 32px 56px 0; box-sizing: border-box; }
   .bn-name { font-size: 48px; }
+  .bn-body.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: clamp(48px, 6vw, 96px); align-items: start; }
+  .bn-body.two > * { grid-column: 1; }
+  .bn-body.two > .bn-list { grid-column: 2; grid-row: 1 / span 3; width: 100%; margin-top: 0; }
   .bn-sub { font-size: 19px; }
 
   .fin { padding-top: 0; }

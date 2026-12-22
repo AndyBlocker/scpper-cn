@@ -4,7 +4,7 @@
     <template v-if="b.ty === 'hero'">
       <p class="hero-k">{{ b.label }}</p>
       <p v-if="b.big" class="hero-v">
-        <NuxtLink v-if="b.to" :to="b.to" class="big" :class="b.text ? 'txt' : 'num'" :style="b.text ? { '--len': textLen(b.big) } : undefined">{{ b.big }}</NuxtLink>
+        <NuxtLink v-if="b.to" :to="b.to" target="_blank" class="big" :class="b.text ? 'txt' : 'num'" :style="b.text ? { '--len': textLen(b.big) } : undefined">{{ b.big }}</NuxtLink>
         <span v-else class="big" :class="b.text ? 'txt' : 'num'" :style="b.text ? { '--len': textLen(b.big) } : undefined">{{ b.big }}</span><span v-if="b.unit" class="unit">{{ b.unit }}</span><span v-if="b.chip" class="chip num">{{ b.chip }}</span>
       </p>
       <p v-if="b.sub" class="hero-sub">
@@ -30,7 +30,7 @@
       <p class="pn-k">{{ b.k }}</p>
       <p class="pn-v">
         <span class="pn-big num">{{ b.v }}</span><span v-if="b.u" class="pn-u">{{ b.u }}</span>
-        <NuxtLink v-if="b.note && b.to" :to="b.to" class="pn-note">{{ b.note }}</NuxtLink>
+        <NuxtLink v-if="b.note && b.to" :to="b.to" target="_blank" class="pn-note">{{ b.note }}</NuxtLink>
         <span v-else-if="b.note" class="pn-note">{{ b.note }}</span>
       </p>
     </div>
@@ -132,8 +132,8 @@
         <span v-if="r.n" class="ls-n num">{{ r.n }}</span>
         <i v-if="r.c" class="ls-dot" :style="{ background: r.c }" />
         <span class="ls-t">
-          <NuxtLink v-if="r.to" :to="r.to">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
-          <small v-if="r.s"><NuxtLink v-if="r.sTo" :to="r.sTo">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
+          <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
+          <small v-if="r.s"><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
         </span>
         <span class="ls-v num">{{ r.v }}</span>
       </li>
@@ -148,8 +148,8 @@
             <span v-if="r.n" class="ls-n num">{{ r.n }}</span>
             <i v-if="r.c" class="ls-dot" :style="{ background: r.c }" />
             <span class="ls-t">
-              <NuxtLink v-if="r.to" :to="r.to">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
-              <small v-if="r.s"><NuxtLink v-if="r.sTo" :to="r.sTo">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
+              <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
+              <small v-if="r.s"><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
             </span>
             <span class="ls-v num">{{ r.v }}</span>
           </li>
