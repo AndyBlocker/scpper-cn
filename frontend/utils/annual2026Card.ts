@@ -405,7 +405,7 @@ export function drawAnnual2026Card(
       'number'
     )
     textBox(
-      '天活跃',
+      '天有活动',
       margin + Math.min(heroValueWidth, hero.bounds.width) + 22,
       y,
       196,
