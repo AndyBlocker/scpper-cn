@@ -40,6 +40,15 @@ rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/  
 - 时间轴、海报和特色卡片用自动挑的图；看过不合适的，把 asset 写进 `picks.json` 的 `imageSkip`。照片墙用 `picks.json` 的 `photos`，是逐张看过的。最终数据冻结后，全站页上新出现的配图要再看一遍。
 - 头像墙：前三位是 +1 最多的人（至少 3 篇），其余换过头像的在前，再按篇数。是否换过头像，看本机头像缓存（`A26_AVATARS`）的文件是不是 Wikidot 默认图。数据最多存 90 人，页面最多排 77 格。
 
+## 开场图（`visuals.py`）
+
+每章第一屏是一张图，数据在这里算：`slots` 编号格子、`sound` 声波、`links` 链接网络（坐标离线算好，宽屏和竖屏各一套）、`trending` 流行词。
+- `slotSubs` 是编号作品的副标题，来自 `export.sh` 导出的 `alt_titles.csv.gz`。
+- `picks.json` 的 `contests` 是人工核对过的竞赛名称、起止日期和海报；`words` 是人工挑的流行词、配图和例句（例句要能在原文里逐字找到）。倍数 = 今年原创里的出现比例 / 2021–2025 年原创里的比例。
+- 链接网络去掉了 slug 本身就是乱码的页面（如 `a`），它们的“被链接”是源码解析错误。
+- 描写类短语（“没有接话”等）只给倍数，不附例句和作者。
+- 只重算全站数据：给 `gen_annual2026.py` 加 `--site-only`，约 70 秒，个人数据沿用目标目录里已有的。
+
 ## 关键词
 
 `kw_tokens.py works|posts|read` 清洗正文并分词（繁体先逐字转简体，字表 `t2s.txt` 取自 OpenCC；先用互信息加左右熵找出站内新词再交给 jieba）。`read` 是今年有人投过票的旧作和译作。`keywords.py` 算出：

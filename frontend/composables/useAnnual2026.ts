@@ -27,7 +27,7 @@ export interface A26Site {
   archive: {
     byYear: { year: number; votes: number }[]
     oldShare: number; oldShare2025: number; fiveYearShare: number
-    evergreen: { title: string; year: number; votes: number; wid: number | null }[]
+    evergreen: (A26Ref & { votes: number })[]
   }
   newcomers: {
     n: number; firstType: Record<string, number>; posted: number; wrote: number; daysToWork: number
@@ -38,19 +38,19 @@ export interface A26Site {
     hours: number[]
     critique: { rate: number; waitH: number; unanswered: number }
   }
-  contests: { tag: string; name?: string; entries: number; authors: number; first: string; last: string; median: number | null; top?: A26Work }[]
+  /** first / last 是中心页公布的起止日期，hub 是中心页，poster 是海报 */
+  contests: { tag: string; name: string; entries: number; authors: number; first: string; last: string; hub: number | null; poster?: A26Img; pos?: string; median: number | null; top?: A26Work }[]
   contestStrata: { veteran: Pair; debut: Pair }
   firstWorks: {
     debutRate: number; debutCi: Pair; debutN: number; otherRate: number; otherCi: Pair; otherN: number
     debutAuthors: number; reposted: number
   }
-  words: { word: string; label: string; authors: number; docs: number; ratio: number }[]
   cwWords: { word: string; authors: number }[]
   kw?: A26SiteKw
   citations: {
     citing: number; works: number
-    classics: { title: string; n: number; year: number; wid: number | null }[]
-    new: { title: string; n: number; wid: number | null }[]
+    classics: (A26Ref & { n: number })[]
+    new: (A26Ref & { n: number })[]
   }
   maintenance: { maintainers: number; works: number }
   composition: { cat: string; label: string; orig: number; transl: number }[]
@@ -59,10 +59,37 @@ export interface A26Site {
   mosaic: string
   extra?: A26Extra
   features?: A26Features
+  /** 编号格：[编号, 页面, 评分, 今年发布 1 / 往年 0, 作者]；slotSubs 是编号 → 副标题 */
+  slots?: [number, number, number, number, string][]
+  slotSubs?: Record<string, string>
+  /** 某个词在每篇原创里出现的次数，按发布时间排：[月, 次数, 页面, 类别序号, 标题, 作者] */
+  sound?: { word: string; works: [number, number, number, number, string, string][]; top: (A26Work & { n: number })[] }
+  links?: A26Links
+  trending?: A26Trending
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
 
-export type A26Feat = A26Work & { n: number }
+/** 提到一个页面时要带上的信息；na 是超过 3 位作者时的总人数，sub 是 SCP 编号页的副标题 */
+export interface A26Ref { title: string; wid: number; year: number; kind: string; authors: A26Person[]; na?: number; sub?: string }
+/** hubs 是被链接的作品，nodes 是链接它们的新作 = [页面, 类别序号, 标题, 链接了哪几个 hub]；wide / tall 是横竖两套坐标 */
+export interface A26Links {
+  edges: number; citing: number
+  hubs: (A26Ref & { n: number; new: boolean; label: string })[]
+  nodes: [number, number, string, number[]][]
+  wide: A26NetLayout; tall: A26NetLayout
+}
+export interface A26NetLayout { w: number; h: number; dot: number; hubs: [number, number, number][]; nodes: [number, number][] }
+export interface A26TrendImg { asset: number; w: number; h: number; work: A26Work }
+/** ratio 为 null 表示往年没有出现过 */
+export interface A26TrendWord { word: string; docs: number; old: number; authors: number; ratio: number | null }
+export interface A26Trending {
+  cover: A26TrendWord & { img: A26TrendImg | null; strip: A26TrendImg[]; top: (A26Work & { n: number })[] }
+  cards: (A26TrendWord & { note: string; img: A26TrendImg | null })[]
+  places: A26TrendWord[]
+  slang: (A26TrendWord & { q?: string; work?: A26Work })[]
+  phrases: A26TrendWord[]
+}
+export type A26Feat = A26Work & { n: number; all?: A26Person[] }
 /** 各类别自己的内容，见 scripts/annual2026/analysis/features.py */
 export interface A26Features {
   monthTop: (A26Work & { m: number })[]
@@ -70,10 +97,10 @@ export interface A26Features {
   feats: Record<string, Record<'longest' | 'discussed' | 'revised' | 'coauthors', A26Feat>>
   lengthByCat: Record<string, number>
   goi: { orgs: number; top: [string, number][]; rest: number }
-  /** books = [典籍, 篇数, 作者数]；shelf 每篇一本 = [月, 汉字数, 典籍序号]，-1 翻译，-2 未归入典籍 */
-  library: { books: [string, number, number][]; shelf: [number, number, number][] }
+  /** books = [典籍, 篇数, 作者数]；shelf 每篇一本 = [月, 汉字数, 典籍序号, 页面, 标题, 作者]，-1 翻译，-2 未归入典籍 */
+  library: { books: [string, number, number][]; shelf: [number, number, number, number, string, string][] }
   scpTags: [string, number][]
-  magazine: { title: string; n: number; wid: number } | null
+  magazine: { title: string; n: number; wid: number; authors: A26Person[] } | null
   quotes: (A26Work & { q: string })[]
   gallery: (A26Work & { asset: number; w: number; h: number })[]
   photos?: (A26Work & { asset: number; w: number; h: number })[]
@@ -81,7 +108,7 @@ export interface A26Features {
 /** 补充数据，见 scripts/annual2026/analysis/extras.py */
 export interface A26Extra {
   /** 新人第一次投票那天投过的页面；n 是人数，votes / down 是这个页面今年的全部票和 −1 */
-  firstVotes: { voters: number; top: { title: string; wid: number; year: number; n: number; votes: number; down: number }[] }
+  firstVotes: { voters: number; top: (A26Ref & { n: number; votes: number; down: number })[] }
   /** SCP-CN 编号段：old / new 是往年和今年占下的，reused 是今年发过不止一次的编号数 */
   slots: { start: number; old: number; new: number; empty: number; used: number; reused: number; top: { title: string; wid: number; n: number; live: number; lastLive: boolean } }
   /** 汉字数；bins 是原创 SCP 与故事按字数分档的评分中位数 */
@@ -93,7 +120,7 @@ export interface A26Extra {
   threads: { total: number; top: { title: string; n: number; people: number }[] }
   voteSpread: { half: number; one: number; voters: number }
 }
-export interface A26Length { title: string; wid: number; han: number; rating: number }
+export interface A26Length extends A26Ref { han: number; rating: number }
 
 /** 关键词：作品按出现次数，评论按条数（同一条里重复只算一次）。wall = [词, 次数或条数, 篇数或人数] */
 export interface A26SiteKw {
@@ -114,7 +141,7 @@ export interface A26UserKw {
   reads?: { n: number; items: [string, number, number][] }
 }
 
-export interface A26TopDay { day: number; votes: number; pages: number; published: number; title: string; wid: number; n: number }
+export interface A26TopDay { day: number; votes: number; pages: number; published: number; title: string; wid: number; n: number; authors: A26Person[]; na?: number; sub?: string }
 
 export interface A26Dist { p50: number; p90: number; n: number }
 
@@ -125,7 +152,7 @@ export interface A26Person { name: string; wid: number | null }
 export type A26Img = [number, number, number]
 /** 头像墙：[用户编号, 名字, +1 篇数] */
 export type A26Wall = [number, string, number][]
-export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[]; img?: A26Img }
+export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[]; na?: number; sub?: string; img?: A26Img }
 export interface A26Category {
   label: string; n: number; orig: number; transl: number; median: number | null; mean: number | null
   monthly: [number, number][]
@@ -169,7 +196,7 @@ export interface A26User {
     catsTotal?: number
     eras?: [string, number][]
     oldShare?: number; siteOldMedian?: number
-    oldest?: { title: string; year: number; wid: number }
+    oldest?: A26Ref
     beat?: number
     /** 今年 +1 最多的作者（≥3 篇） */
     favAuthors?: A26Tie[]
@@ -183,7 +210,7 @@ export interface A26User {
     supporters: number; supNewShare: number | null; citedBy: number
     top: { title: string; rating: number; wid: number; kind: string }[]
     /** 最多 10 篇，按发表日期排列 */
-    list?: { title: string; rating: number; wid: number; kind: string; cat: string; d: string; img?: A26Img }[]
+    list?: { title: string; sub?: string; rating: number; wid: number; kind: string; cat: string; d: string; img?: A26Img }[]
     /** 今年给 TA 的作品投 +1 最多的人（≥3 篇） */
     fans?: A26Tie[]
     /** 投过 +1 的人，最多 90 位：前三位 +1 最多，其余换过头像的在前 */
@@ -195,7 +222,7 @@ export interface A26User {
   /** 隔了一年以上又来：last 是上一条记录的日期 */
   back?: { last: string; days: number }
   kw?: A26UserKw
-  newcomer?: { first: string; type: string | null; daysToPost?: number; daysToWork?: number; firstVote?: { pages: number; top: { title: string; wid: number; year: number; same: number }[] } }
+  newcomer?: { first: string; type: string | null; daysToPost?: number; daysToWork?: number; firstVote?: { pages: number; top: (A26Ref & { same: number })[] } }
 }
 
 const nf = new Intl.NumberFormat('en-US')
@@ -246,8 +273,8 @@ export const FIRST_TYPE_LABEL: Record<string, string> = {
 }
 
 // ---------- 页面由"块"组成；每种块对应 Annual2026Block 里的一种画法 ----------
-/** to 是标题的链接，sTo 是小字的链接；av 是标题本人的头像，by 是小字里各位作者的头像 */
-export interface A26Row { n: string; c?: string; t: string; to?: string; s?: string; sTo?: string; v: string; av?: A26Person; by?: A26Person[] }
+/** t2 是标题后面的副标题；to 是标题的链接，sTo 是小字的链接；av 是标题本人的头像，by 是小字里各位作者的头像 */
+export interface A26Row { n: string; c?: string; t: string; t2?: string; to?: string; s?: string; sTo?: string; v: string; av?: A26Person; by?: A26Person[] }
 export type A26Block = { lead?: boolean } & (
   | { ty: 'hero'; label: string; big?: string; unit?: string; sub?: string; chip?: string; mark?: string; markBg?: string; to?: string; text?: boolean; av?: A26Person; by?: A26Person[] }
   | { ty: 'h'; text: string; note?: string }
@@ -265,19 +292,23 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'list'; items: A26Row[] }
   | { ty: 'duo'; cells: { text: string; note?: string; items: A26Row[] }[] }
   /** 纵向时间轴：k 是日期或月份，x 是附带的一篇作品 */
-  | { ty: 'vtl'; items: { k: string; t: string; to?: string; s?: string; sTo?: string; by?: A26Person[]; img?: string; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
-  | { ty: 'quotes'; items: { q: string; t: string; to: string; s: string; by?: A26Person[] }[] }
-  | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
+  | { ty: 'vtl'; items: { k: string; t: string; t2?: string; to?: string; s?: string; sTo?: string; by?: A26Person[]; img?: string; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
+  /** fill：撑满容器，不按固定宽高比 */
+  | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[]; fill?: boolean }
   | { ty: 'bubbles'; items: { k: string; n: number }[] }
-  | { ty: 'shelf'; rows: { k: string; books: { h: number; c: string }[] }[]; max: number; legend: { k: string; c: string }[] }
-  | { ty: 'gallery'; items: { src: string; w: number; h: number; t: string; to: string; s: string; by?: A26Person[] }[] }
+  | { ty: 'gallery'; cols?: number; items: { src: string; w: number; h: number; t: string; to: string; s: string; by?: A26Person[] }[] }
   /** 照片墙：按原比例排满每一行 */
-  | { ty: 'photos'; items: { src: string; w: number; h: number; t: string; to: string }[] }
+  | { ty: 'photos'; items: { src: string; w: number; h: number; t: string; to: string; by?: A26Person[]; s?: string }[] }
   /** 头像墙：前 big 个放大，more 是没有列出的人数 */
   | { ty: 'avatars'; items: A26Person[]; big: number; more: number }
-  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; to: string; s?: string; by?: A26Person[]; img?: string }[]; bg: string; fg: string }
-  | { ty: 'poster'; k: string; v: string; t: string; to: string; s: string; by?: A26Person[]; img?: string; bg: string; fg: string }
-  | { ty: 'words'; items: { k: string; x: string; s: string }[] }
+  /** wall 有值时用头像代替名字 */
+  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; t2?: string; to: string; s?: string; by?: A26Person[]; wall?: A26Person[]; img?: string }[]; bg: string; fg: string }
+  | { ty: 'poster'; k: string; v: string; t: string; t2?: string; to: string; s: string; by?: A26Person[]; img?: string; bg: string; fg: string }
+  /** 流行词卡片：底图 + 大字，t / s 是图片所在的作品和作者 */
+  | { ty: 'wcards'; items: { k: string; x: string; note: string; src?: string; pos?: string; t?: string; to?: string; s?: string; by?: A26Person[]; bg: string }[] }
+  /** 例句：q 里的 k 加底色 */
+  | { ty: 'chat'; items: { k: string; x: string; q?: string; t?: string; to?: string; s?: string; by?: A26Person[] }[] }
+  | { ty: 'ratios'; items: { k: string; x: string; s: number }[] }
   | { ty: 'wall'; items: { k: string; n: number }[]; unit?: string }
   | { ty: 'blanks' }
   | { ty: 'kwrows'; items: { k: string; c: string; words: string[] }[] }
@@ -285,6 +316,28 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'cal'; days: number[]; start: string; hi: number; color: string }
   | { ty: 'tokens'; items: { t: string; s: string; bg: string; fg: string }[] }
 )
+
+// ---------- 开场图：一页最前面的通栏大图，见 Annual2026Open ----------
+export interface A26Head { k?: string; v: string; u?: string; txt?: boolean; s?: string; by?: A26Person[] }
+export interface A26Tile { k: string; v: string; u?: string; s?: string; chip?: string; bg: string; fg: string; w: number; h?: number; mw?: number; av?: A26Person; parts?: { k: string; v: string; d?: string; n: number; bg: string; fg: string }[] }
+export type A26Open = { bg: string; fg: string; head?: A26Head } & (
+  /** 色块拼图：w / h 是桌面端占的列（共 12）和行，mw 是手机端占的列（共 2） */
+  | { ty: 'bento'; rows: number; tiles: A26Tile[] }
+  | { ty: 'slots'; start: number; slots: [number, number, number, number, string][]; subs: Record<string, string>; legend: { k: string; n?: number; c: string }[] }
+  | { ty: 'bands'; items: { q: string; t: string; to: string; s: string; by: A26Person[]; bg: string; fg: string }[] }
+  | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
+  | { ty: 'books'; note: string; legend: { k: string; c: string }[]; books: { m: number; h: number; c: string; to: string; t: string }[] }
+  | { ty: 'towers'; k: string; items: { t: string; to: string; v: string; n: number; by: A26Person[]; s: string; c: string }[] }
+  | { ty: 'piles'; sets: number }
+  | { ty: 'contests'; items: A26ContestCard[] }
+  | { ty: 'wave'; sound: NonNullable<A26Site['sound']> }
+  | { ty: 'photo'; word: string; src: string; chip: string; credit: { t: string; to: string; s: string; by: A26Person[] }; strip: { src: string; t: string; to: string; s: string; by: A26Person[] }[] }
+  | { ty: 'net'; net: A26Links }
+  | { ty: 'slabs'; items: { k: string; v: number; label: string; bg: string; fg: string }[]; facts: { v: string; u: string; k: string }[] }
+  | { ty: 'clock'; hours: number[]; tag: string }
+  | { ty: 'blocks'; blocks: A26Block[] }
+)
+export interface A26ContestCard { name: string; to?: string; from: string; till: string; n: string; s: string; c: string; img?: string; pos?: string; top?: { t: string; t2?: string; to: string; v: string; s: string; by: A26Person[] } }
 
 export interface A26Page {
   id: string
@@ -295,5 +348,9 @@ export interface A26Page {
   kind?: 'cover' | 'banner' | 'end'
   /** 整页一栏 */
   wide?: boolean
+  /** 左栏单独的底色和文字色 */
+  lc?: [string, string]
+  /** 通栏开场图，排在数据前面 */
+  open?: A26Open
   blocks: A26Block[]
 }

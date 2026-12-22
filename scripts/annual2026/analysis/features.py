@@ -16,7 +16,7 @@ SCP_ATTR = ['精神影响', '活物', '认知危害', '人造物品', '智能', 
             '种群', '自主', '反熵', '尸体', '空间影响', '星际', '建筑', '超维度', '时间影响', '宗教', '食物', '传送', '感知影响', '视觉性', '变形']
 
 
-def site_features(live, work_row):
+def site_features(live, work_row, person, who):
     """live：今年发布、没有删除的作品（load_pages 的行）"""
     w = pd.read_csv(os.path.join(DS, 'works_text.csv.gz'), usecols=['page_id', 'txt']).set_index('page_id').txt.fillna('')
     g = live.copy()
@@ -36,6 +36,8 @@ def site_features(live, work_row):
         for k, col in [('longest', 'han'), ('discussed', 'comment_count'), ('revised', 'rev_count'), ('coauthors', 'na')]:
             r = next(x.sort_values([col, 'rating'], ascending=False).itertuples())
             d[k] = dict(n=int(getattr(r, col)), **work_row(r))
+            if k == 'coauthors':
+                d[k]['all'] = [person(a) for a in r.creators]
         feats[c] = d
     out['feats'] = feats
     out['lengthByCat'] = {c: float(x[x.han > 0].han.median()) for c, x in o.groupby('cat') if c != 'art'}
@@ -50,19 +52,20 @@ def site_features(live, work_row):
     top = [(k, n) for k, n in cnt.most_common() if n >= 4]
     out['goi'] = dict(orgs=len(cnt), top=[[k, n] for k, n in top], rest=rest + sum(cnt.values()) - sum(n for _, n in top))
 
-    # 图书馆：每篇一本书 [月, 汉字数, 典籍序号]；-1 是翻译，-2 是没有归入典籍的原创
+    # 图书馆：每篇一本书 [月, 汉字数, 典籍序号, 页面, 标题, 作者]；-1 是翻译，-2 是没有归入典籍的原创
     lib = g[g.cat == 'wanderers'].sort_values('pub_local')
     book = lambda r: -1 if not r.original else next((i for i, t in enumerate(BOOKS) if t in r.tagset), -2)
     lib = lib.assign(b=[book(r) for r in lib.itertuples()])
     ser = lib[lib.b >= 0].groupby('b').agg(n=('page_id', 'size'), people=('creators', lambda s: len({c for x in s for c in x}))).sort_values('n', ascending=False)
     order = {int(b_): i for i, b_ in enumerate(ser.index)}
     out['library'] = dict(books=[[BOOKS[int(i)], int(r.n), int(r.people)] for i, r in ser.iterrows()],
-                          shelf=[[int(r.m), int(r.han), order.get(int(r.b), int(r.b))] for r in lib.itertuples()])
+                          shelf=[[int(r.m), int(r.han), order.get(int(r.b), int(r.b)), int(r.wid), r.title, who(r.creators)] for r in lib.itertuples()])
 
     c = collections.Counter(t for s in o[o.cat == 'scp'].tagset for t in s if t in SCP_ATTR)
     out['scpTags'] = [[k, n] for k, n in c.most_common(14)]
     hb = g[(g.cat == 'article') & g.title.str.startswith('基金会半月刊')].sort_values('pub_local')
-    out['magazine'] = dict(title='基金会半月刊', n=len(hb), wid=int(hb.wid.iloc[-1])) if len(hb) else None
+    hub = collections.Counter(a for cs in hb.creators for a in cs).most_common(3)
+    out['magazine'] = dict(title='基金会半月刊', n=len(hb), wid=int(hb.wid.iloc[-1]), authors=[person(a) for a, _ in hub]) if len(hb) else None
 
     picks = json.load(open(os.path.join(HERE_, 'picks.json'), encoding='utf-8'))
     out['quotes'], out['gallery'] = [], []

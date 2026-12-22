@@ -52,5 +52,7 @@ q "with t as (select p.id page_id, v.source src, i.id img, i.\"imageAssetId\" as
 fr as (select i.\"imageAssetId\" asset, count(distinct v.\"pageId\") n from \"PageVersionImage\" i join \"PageVersion\" v on v.id=i.\"pageVersionId\" and v.\"validTo\" is null where i.\"imageAssetId\" in (select asset from t) group by 1)
 select t.page_id, t.img, t.asset, a.width w, a.height h, a.\"mimeType\" mime, a.\"storagePath\" path, fr.n freq, strpos(lower(t.src), lower(regexp_replace(t.url, '^.*/', ''))) pos, left(t.url,240) url
 from t join \"ImageAsset\" a on a.id=t.asset and a.status='READY' join fr on fr.asset=t.asset" | gzip -1 > images.csv.gz & P14=$!
-for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12 $P13 $P14; do wait $p; done
+# SCP 编号页的副标题（列表页上编号后面的名字）
+q "select p.\"wikidotId\" wid, v.\"alternateTitle\" alt from \"PageVersion\" v join \"Page\" p on p.id=v.\"pageId\" where v.\"validTo\" is null and not v.\"isDeleted\" and coalesce(v.\"alternateTitle\",'')<>''" | gzip -1 > alt_titles.csv.gz & P15=$!
+for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12 $P13 $P14 $P15; do wait $p; done
 ls -la; echo EXPORT_DONE

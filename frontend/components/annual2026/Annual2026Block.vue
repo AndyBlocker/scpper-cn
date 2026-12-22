@@ -135,7 +135,7 @@
         <i v-if="r.c" class="ls-dot" :style="{ background: r.c }" />
         <Annual2026People v-if="r.av" :people="[r.av]" :size="36" />
         <span class="ls-t">
-          <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
+          <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}<em v-if="r.t2">{{ r.t2 }}</em></NuxtLink><span v-else>{{ r.t }}</span>
           <small v-if="r.s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
         </span>
         <span class="ls-v num">{{ r.v }}</span>
@@ -152,7 +152,7 @@
             <i v-if="r.c" class="ls-dot" :style="{ background: r.c }" />
             <Annual2026People v-if="r.av" :people="[r.av]" :size="36" />
             <span class="ls-t">
-              <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
+              <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}<em v-if="r.t2">{{ r.t2 }}</em></NuxtLink><span v-else>{{ r.t }}</span>
               <small v-if="r.s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
             </span>
             <span class="ls-v num">{{ r.v }}</span>
@@ -168,7 +168,7 @@
         <i class="vt-dot" :style="{ background: r.c || '#fff' }" />
         <div class="vt-b">
           <p class="vt-t">
-            <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
+            <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}<em v-if="r.t2">{{ r.t2 }}</em></NuxtLink><span v-else>{{ r.t }}</span>
             <b v-if="r.v" class="num">{{ r.v }}</b>
           </p>
           <p v-if="r.s" class="vt-s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></p>
@@ -178,16 +178,8 @@
       </li>
     </ol>
 
-    <!-- 作品开头的一句话 -->
-    <div v-else-if="b.ty === 'quotes'" class="qt">
-      <figure v-for="q in b.items" :key="q.to">
-        <blockquote>{{ q.q }}</blockquote>
-        <figcaption><NuxtLink :to="q.to" target="_blank">{{ q.t }}</NuxtLink><span><Annual2026People v-if="q.by" :people="q.by" />{{ q.s }}</span></figcaption>
-      </figure>
-    </div>
-
     <!-- 面积图：格子越大篇数越多 -->
-    <div v-else-if="b.ty === 'tree'" class="tr" role="img" :aria-label="b.items.map(t => `${t.k} ${t.n} 篇`).join('，')">
+    <div v-else-if="b.ty === 'tree'" class="tr" :class="{ fill: b.fill }" role="img" :aria-label="b.items.map(t => `${t.k} ${t.n} 篇`).join('，')">
       <div v-for="t in treeCells" :key="t.k" :style="{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%` }">
         <p :style="{ background: t.c, color: t.fg }"><span>{{ t.k }}</span><b class="num">{{ t.n }}</b></p>
       </div>
@@ -199,17 +191,7 @@
       </li>
     </ul>
 
-    <!-- 书架：一层是一个月，一本是一篇，书越高字数越多 -->
-    <div v-else-if="b.ty === 'shelf'" class="sf">
-      <ul class="vs-legend"><li v-for="l in b.legend" :key="l.k"><i :style="{ background: l.c }" />{{ l.k }}</li></ul>
-      <div v-for="r in b.rows" :key="r.k" class="sf-row">
-        <span class="sf-k num">{{ r.k }}</span>
-        <div class="sf-b" role="img" :aria-label="`${r.k} 月 ${r.books.length} 篇`"><i v-for="(x, i) in r.books" :key="i" :style="{ width: `calc(${100 / b.max}% - 1.5px)`, height: `${x.h * 100}%`, background: x.c }" /></div>
-        <span class="sf-n num">{{ r.books.length }}</span>
-      </div>
-    </div>
-
-    <div v-else-if="b.ty === 'gallery'" class="ga">
+    <div v-else-if="b.ty === 'gallery'" class="ga" :style="{ '--cols': b.cols || 3 }">
       <figure v-for="g in b.items" :key="g.src">
         <NuxtLink :to="g.to" target="_blank"><img :src="g.src" :width="g.w" :height="g.h" :alt="g.t" loading="lazy" decoding="async"></NuxtLink>
         <figcaption><NuxtLink :to="g.to" target="_blank">{{ g.t }}</NuxtLink><span><Annual2026People v-if="g.by" :people="g.by" :size="18" />{{ g.s }}</span></figcaption>
@@ -218,7 +200,7 @@
 
     <div v-else-if="b.ty === 'photos'" class="ph">
       <NuxtLink v-for="g in b.items" :key="g.src" :to="g.to" target="_blank" :style="{ '--r': (g.w / g.h).toFixed(3) }">
-        <img :src="g.src" :width="g.w" :height="g.h" alt="" loading="lazy" decoding="async"><span>{{ g.t }}</span>
+        <img :src="g.src" :width="g.w" :height="g.h" alt="" loading="lazy" decoding="async"><span>{{ g.t }}<small v-if="g.s"><Annual2026People v-if="g.by" :people="g.by" :size="16" />{{ g.s }}</small></span>
       </NuxtLink>
     </div>
 
@@ -235,8 +217,9 @@
         <img v-if="f.img" :src="f.img" class="bgi" alt="" loading="lazy" decoding="async">
         <span class="fe-k">{{ f.k }}</span>
         <span class="fe-v num">{{ f.v }}<small>{{ f.u }}</small></span>
-        <span class="fe-t">{{ f.t }}</span>
-        <span v-if="f.s" class="fe-s"><Annual2026People v-if="f.by" :people="f.by" />{{ f.s }}</span>
+        <span class="fe-t">{{ f.t }}<em v-if="f.t2">{{ f.t2 }}</em></span>
+        <span v-if="f.wall" class="fe-w"><Annual2026People :people="f.wall" :size="34" /></span>
+        <span v-else-if="f.s" class="fe-s"><Annual2026People v-if="f.by" :people="f.by" />{{ f.s }}</span>
       </NuxtLink>
     </div>
 
@@ -244,16 +227,36 @@
     <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :class="{ im: b.img }" :style="b.img ? undefined : { background: b.bg, color: b.fg }">
       <img v-if="b.img" :src="b.img" class="bgi" alt="" loading="lazy" decoding="async">
       <span class="po-k">{{ b.k }}</span>
-      <span class="po-t" :style="{ '--len': textLen(b.t) }">{{ b.t }}</span>
+      <span class="po-t" :style="{ '--len': textLen(b.t) }">{{ b.t }}<em v-if="b.t2">{{ b.t2 }}</em></span>
       <span class="po-f"><span class="po-s"><Annual2026People v-if="b.by" :people="b.by" :size="34" />{{ b.s }}</span><b class="num">{{ b.v }}</b></span>
     </NuxtLink>
 
-    <div v-else-if="b.ty === 'words'" class="wd">
-      <div v-for="w in b.items" :key="w.k" class="wd-row">
-        <div class="wd-top"><span class="wd-k">{{ w.k }}</span><span class="wd-x num">×{{ w.x }}</span></div>
-        <div class="wd-s">{{ w.s }}</div>
-      </div>
+    <!-- 流行词：图片做底，词压在上面 -->
+    <div v-else-if="b.ty === 'wcards'" class="wc">
+      <figure v-for="w in b.items" :key="w.k" :class="{ im: w.src }" :style="{ background: w.src ? undefined : w.bg }">
+        <img v-if="w.src" :src="w.src" class="bgi" :style="{ objectPosition: w.pos }" alt="" loading="lazy" decoding="async">
+        <span class="wc-x num">{{ w.x }}</span>
+        <figcaption>
+          <p class="wc-k">{{ w.k }}</p>
+          <p class="wc-n">{{ w.note }}</p>
+          <p v-if="w.t && w.to" class="wc-s"><NuxtLink :to="w.to" target="_blank">{{ w.t }}</NuxtLink><span><Annual2026People v-if="w.by" :people="w.by" /><em>{{ w.s }}</em></span></p>
+        </figcaption>
+      </figure>
     </div>
+
+    <!-- 流行语：原句 + 出处 -->
+    <div v-else-if="b.ty === 'chat'" class="ch">
+      <figure v-for="c in b.items" :key="c.k">
+        <p class="ch-k">{{ c.k }}<b class="num">{{ c.x }}</b></p>
+        <blockquote v-if="c.q">{{ c.q.split(c.k)[0] }}<mark>{{ c.k }}</mark>{{ c.q.split(c.k).slice(1).join(c.k) }}</blockquote>
+        <figcaption v-if="c.t && c.to"><NuxtLink :to="c.to" target="_blank">《{{ c.t }}》</NuxtLink><span><Annual2026People v-if="c.by" :people="c.by" />{{ c.s }}</span></figcaption>
+      </figure>
+    </div>
+
+    <!-- 词 + 倍数，字号随倍数变大 -->
+    <ul v-else-if="b.ty === 'ratios'" class="ra">
+      <li v-for="r in b.items" :key="r.k" :style="{ '--s': r.s }"><span>{{ r.k }}</span><b class="num">{{ r.x }}</b></li>
+    </ul>
 
     <div v-else-if="b.ty === 'dots'" class="dt" :style="{ '--px': `${b.px}px` }" aria-hidden="true">
       <i v-for="(c, i) in b.items" :key="i" :style="{ background: c }" />
@@ -453,7 +456,7 @@ const calRows = computed(() => {
 .hero-v { margin: 6px 0 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; row-gap: 16px; }
 .big { font-weight: 900; font-size: 96px; line-height: 1; letter-spacing: -.045em; font-variant-numeric: proportional-nums; }
 /* 文字型主角：一行放得下就尽量大，--len 是估算的字宽 */
-.big.txt { font-family: var(--a26-num); font-size: clamp(34px, calc((100vw - 48px) / var(--len)), 96px); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.big.txt { font-family: var(--a26-num); font-size: clamp(34px, calc((100cqw - 2 * var(--gut, 20px) - 4px) / var(--len)), 96px); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
 a.big { color: inherit; text-decoration: none; }
 a.big:hover { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .12em; }
 .unit { font-family: var(--a26-disp); font-size: 24px; font-weight: 900; }
@@ -493,7 +496,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .ln-plot { position: relative; height: var(--ht); padding-top: 34px; }
 .ln-plot svg { display: block; width: 100%; height: calc(var(--ht) - 34px); overflow: visible; animation: a26-wipe linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
 .ln-area { fill: #5bbde6; }
-.ln-line { fill: none; stroke: #0e0e0e; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.ln-line { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .ln-tag { position: absolute; top: 0; font-size: 12px; font-weight: 900; white-space: nowrap; }
 .ln-tag.mid { transform: translateX(-50%); }
 .ln-tag.end { transform: translateX(-100%); }
@@ -576,12 +579,16 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .ls-t > a, .ls-t > span { font-family: var(--a26-disp); font-size: 15px; font-weight: 900; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .ls-t > a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ls-t small { font-size: 12px; font-weight: 700; color: color-mix(in srgb, currentColor 72%, transparent); }
-.ls-t small .pp, .vt-s .pp, .qt figcaption .pp, .ga figcaption .pp, .fe-s .pp { margin-right: 6px; }
+.ls-t small .pp, .vt-s .pp, .ga figcaption .pp, .fe-s .pp { margin-right: 6px; }
 .hero-k .pp { margin-right: 8px; }
 .hero-av { margin: 14px 0 2px; }
 .hero-by { margin: 14px 0 0; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; }
 /* 小字里的链接（作品名）比普通小字醒目一档 */
 .ls-t small a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.blk em { margin-left: .45em; font-family: var(--a26-sans); font-style: normal; font-size: .84em; font-weight: 700; opacity: .72; }
+.fe-w { margin-top: 10px; }
+.fe-w :deep(.pp) { flex-wrap: wrap; row-gap: 4px; }
+.po-t em { display: block; margin: 6px 0 0; font-size: clamp(16px, .4em, 26px); }
 .ls-v { font-weight: 900; font-size: 18px; white-space: nowrap; }
 
 /* 纵向时间轴 */
@@ -605,17 +612,13 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .vt-x a { flex: 1; min-width: 0; font-weight: 900; }
 .vt-x b { font-weight: 900; }
 
-/* 开头第一句 */
-.qt { display: grid; gap: 14px; }
-.qt figure { margin: 0; padding: 20px 20px 16px; border-radius: 20px 20px 20px 4px; background: #fff; color: #0e0e0e; width: 88%; box-sizing: border-box; }
-.qt figure:nth-child(even) { justify-self: end; border-radius: 20px 20px 4px 20px; background: #0e0e0e; color: #fff; }
-.qt blockquote { margin: 0; font-family: var(--a26-disp); font-size: 25px; font-weight: 900; line-height: 1.4; text-wrap: balance; }
-.qt figcaption { margin-top: 14px; display: flex; flex-wrap: wrap; column-gap: 10px; font-size: 13px; font-weight: 700; }
-.qt figcaption a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.qt figcaption > span { color: color-mix(in srgb, currentColor 66%, transparent); }
-
 /* 面积图 */
 .tr { position: relative; aspect-ratio: 100 / 112; margin: -2px; }
+.tr.fill { flex: 1; aspect-ratio: auto; margin: 0; }
+.tr.fill > div { padding: 0; }
+.tr.fill p { border-radius: 0; padding: 12px 14px; box-shadow: inset 0 0 0 1px rgba(14, 14, 14, .9); }
+.tr.fill span { font-size: clamp(12px, min(15cqw, 18cqh), 40px); }
+.tr.fill b { font-size: clamp(16px, min(36cqw, 38cqh), 110px); line-height: 1; }
 .tr > div { container-type: size; position: absolute; box-sizing: border-box; padding: 2px; }
 .tr p { margin: 0; height: 100%; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 7px 8px; border-radius: 8px; line-height: 1.15; }
 .tr span { font-family: var(--a26-disp); font-size: clamp(11px, min(15cqw, 18cqh), 26px); font-weight: 900; }
@@ -623,19 +626,10 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 
 /* 气泡：面积对应篇数 */
 .bb { list-style: none; margin: 0; padding: 0; container-type: inline-size; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
-.bb li { width: calc(29cqw * var(--d)); aspect-ratio: 1; box-sizing: border-box; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; color: #0e0e0e; }
+.bb li { width: calc(29cqw * var(--d)); aspect-ratio: 1; box-sizing: border-box; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #5bbde6; color: #0e0e0e; }
 .bb li.top { background: #0e0e0e; color: #fff; }
 .bb span { font-family: var(--a26-disp); font-size: calc(4.6cqw * var(--d)); font-weight: 900; white-space: nowrap; }
 .bb b { font-size: calc(6.4cqw * var(--d)); font-weight: 900; line-height: 1.15; }
-
-/* 书架 */
-.sf-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 24px; column-gap: 10px; align-items: end; margin-top: 12px; }
-.sf .vs-legend { margin-bottom: 20px; }
-.sf-k, .sf-n { font-size: 14px; font-weight: 900; line-height: 1; padding-bottom: 3px; }
-.sf-k { text-align: right; }
-.sf-n { opacity: .7; }
-.sf-b { display: flex; align-items: flex-end; gap: 1.5px; height: 44px; border-bottom: 4px solid currentColor; }
-.sf-b i { flex: none; border-radius: 1.5px 1.5px 0 0; }
 
 /* 画廊 */
 .ga { columns: 2; column-gap: 12px; }
@@ -669,7 +663,8 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .ph { --h: 118px; display: flex; flex-wrap: wrap; gap: 6px; }
 .ph a { position: relative; flex: var(--r) 1 calc(var(--r) * var(--h)); height: var(--h); overflow: hidden; border-radius: 6px; background: #2a2a2a; color: #fff; }
 .ph img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
-.ph span { position: absolute; inset: auto 0 0; padding: 22px 8px 6px; background: linear-gradient(to top, rgba(0, 0, 0, .78), transparent); font-family: var(--a26-disp); font-size: 11px; font-weight: 900; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph a > span { position: absolute; inset: auto 0 0; padding: 22px 8px 6px; background: linear-gradient(to top, rgba(0, 0, 0, .78), transparent); font-family: var(--a26-disp); font-size: 11px; font-weight: 900; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph small { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-family: var(--a26-sans); font-size: .82em; font-weight: 700; }
 .ph a:hover img { transform: scale(1.05); }
 /* 头像墙 */
 .aw { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-flow: dense; gap: 7px; }
@@ -689,7 +684,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .po.im .po-t { margin: auto 0 18px; }
 .po.im .po-f { margin-top: 0; }
 .po-k { font-size: 13px; font-weight: 700; }
-.po-t { margin: 12px 0 24px; font-family: var(--a26-disp); font-size: clamp(27px, calc(100cqw / var(--len)), 76px); font-weight: 900; line-height: 1.16; overflow-wrap: anywhere; text-wrap: balance; }
+.po-t { margin: 12px 0 24px; font-family: var(--a26-disp); font-size: clamp(27px, calc((100cqw - 4px) / var(--len)), 76px); font-weight: 900; line-height: 1.16; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .po:hover .po-t { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .po-f { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-size: 14px; font-weight: 700; }
 .po-s { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -699,12 +694,40 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .du { display: grid; gap: 40px; }
 .du-c { min-width: 0; }
 
-/* 词 */
-.wd-row { padding: 12px 0; border-bottom: 3px solid currentColor; }
-.wd-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.wd-k { font-family: var(--a26-disp); font-size: 40px; font-weight: 900; line-height: 1.15; }
-.wd-x { font-weight: 900; font-size: 28px; }
-.wd-s { font-size: 12px; font-weight: 700; opacity: .75; }
+/* 流行词卡片 */
+.wc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.wc figure { position: relative; margin: 0; min-height: 236px; padding: 12px 14px; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 10px; color: #0e0e0e; }
+.wc figure.im { color: #fff; }
+.wc figure.im::after { background: linear-gradient(to top, rgba(14, 14, 14, .94), rgba(14, 14, 14, .55) 42%, rgba(14, 14, 14, 0) 72%); }
+.wc .bgi { background: #fff; }
+.wc-x { align-self: flex-end; padding: 3px 10px; border-radius: 99px; background: #0e0e0e; color: #fff; font-size: 15px; font-weight: 900; }
+.wc figcaption { margin-top: auto; }
+.wc p { margin: 0; }
+.wc-k { font-family: var(--a26-disp); font-size: clamp(32px, 10vw, 44px); font-weight: 900; line-height: 1.1; }
+.wc-n { font-size: 13px; font-weight: 700; }
+.wc-s { padding-top: 7px; font-size: 11px; font-weight: 700; line-height: 1.4; }
+.wc-s a { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; color: inherit; text-decoration: none; }
+.wc-s a:hover { text-decoration: underline; }
+.wc-s > span { display: flex; align-items: center; gap: 5px; }
+.wc-s em { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+
+/* 流行语 */
+.ch { display: grid; gap: 22px; }
+.ch figure { margin: 0; }
+.ch-k { margin: 0 0 7px; display: flex; align-items: baseline; gap: 9px; font-family: var(--a26-disp); font-size: 26px; font-weight: 900; }
+.ch-k b { font-size: 17px; }
+.ch blockquote { position: relative; width: fit-content; max-width: 92%; box-sizing: border-box; margin: 0; padding: 12px 18px; border-radius: 18px 18px 18px 3px; background: #fff; color: #0e0e0e; font-size: 17px; font-weight: 700; line-height: 1.5; }
+.ch figure:nth-child(even) { display: grid; justify-items: end; }
+.ch figure:nth-child(even) blockquote { border-radius: 18px 18px 3px 18px; }
+.ch mark { background: #f2c94c; color: inherit; }
+.ch figcaption { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; font-weight: 700; }
+.ch figcaption a { color: inherit; text-decoration: none; }
+.ch figcaption a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ch figcaption > span { display: inline-flex; align-items: center; gap: 5px; }
+.ra { list-style: none; margin: 0; padding: 0; }
+.ra li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 2px solid currentColor; }
+.ra span { font-family: var(--a26-disp); font-size: calc(21px + var(--s) * 23px); font-weight: 900; line-height: 1.25; }
+.ra b { font-size: 19px; font-weight: 900; }
 
 /* 点阵 */
 .dt { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--px), 1fr)); gap: 4px; animation: a26-drop linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
@@ -753,7 +776,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .big { font-size: clamp(96px, 8.6vw, 150px); }
   .unit { font-size: 30px; }
   .hero-sub { font-size: 18px; }
-  .big.txt { font-size: clamp(44px, calc(34vw / var(--len)), 128px); }
+  .big.txt { font-size: clamp(44px, calc((100cqw - 4px) / var(--len)), 132px); }
   .h-t { font-size: 22px; }
   .h-n { font-size: 14px; }
   .gd { grid-template-columns: repeat(var(--wcols), minmax(0, 1fr)); }
@@ -761,7 +784,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .gd.l .gd-v { font-size: 46px; }
   .gd.s .gd-v { font-size: 28px; }
   .gd-k { font-size: 15px; }
-  .gd-d, .ls-t small, .wd-s { font-size: 13px; }
+  .gd-d, .ls-t small { font-size: 13px; }
   .pn-k { font-size: 15px; }
   .pn-note { font-size: 15px; }
   .axis-l, .vb-labels { font-size: 12.5px; }
@@ -770,11 +793,22 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .st-legend b { font-size: 20px; }
   .vt-t { font-size: 19px; }
   .vt-t b { font-size: 21px; }
-  .qt blockquote { font-size: 28px; }
-  .sf-b { height: 52px; }
-  .ga { columns: 3; }
+  .wc { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .wc figure { min-height: 330px; padding: 16px 20px 18px; }
+  .wc figure:nth-child(-n+2) { grid-column: span 2; min-height: 420px; }
+  .wc-k { font-size: 46px; }
+  .wc figure:nth-child(-n+2) .wc-k { font-size: 84px; }
+  .wc-n { font-size: 16px; }
+  .wc-s { font-size: 13px; }
+  .wc-x { font-size: 20px; padding: 4px 14px; }
+  .ch blockquote { font-size: 20px; }
+  .ch figcaption { font-size: 13px; }
+  .ch-k { font-size: 32px; }
+  .ra span { font-size: calc(26px + var(--s) * 34px); }
+  .ra b { font-size: 26px; }
+  .ga { columns: var(--cols); }
   .ph { --h: 200px; gap: 8px; }
-  .ph span { padding: 34px 12px 9px; font-size: 14px; }
+  .ph a > span { padding: 34px 12px 9px; font-size: 14px; }
   .po.im { min-height: 360px; }
   .pr-row { grid-template-columns: 64px minmax(0, 1fr) 124px; }
   .pr-k, .pr-v { font-size: 15px; }
@@ -801,8 +835,6 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .kr > div { grid-template-columns: 96px 1fr; gap: 20px; }
   .kr dt { font-size: 15px; }
   .kr dd { font-size: 24px; column-gap: 20px; }
-  .wd-k { font-size: 54px; }
-  .wd-x { font-size: 36px; }
   .cal-row { gap: 4px; grid-template-columns: 36px repeat(31, minmax(0, 1fr)); }
   .cal { gap: 5px; }
   .cal-m { font-size: 11px; }

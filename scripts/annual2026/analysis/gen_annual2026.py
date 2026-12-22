@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from common import *  # noqa
 from images import avatar_wall, custom_avatars, pick_images
 from extras import site_extras, user_extras
+from visuals import links, slot_grid, sound, trending
 from features import site_features
 
 DEST = os.path.join(OUT, os.environ.get('A26_DEST', 'annual2026'))
@@ -32,6 +33,25 @@ wid2uid = u.set_index('wid').user_id
 first_local = u.set_index('user_id').first_local
 first_type = u.set_index('user_id').first_type
 first_approx = u.set_index('user_id').first_approx
+
+ALT = {int(a): str(b).strip() for a, b in pd.read_csv(os.path.join(DS, 'alt_titles.csv.gz')).itertuples(index=False)}
+def person_of(c):
+    w_ = uid2wid.get(c)
+    return dict(name=str(uid2name.get(c, '?')), wid=int(w_) if w_ is not None and not pd.isna(w_) else None)
+def names(cs):
+    return [person_of(c) for c in cs][:3]
+def who(cs):
+    """一行小字用的署名"""
+    return '、'.join(person_of(c)['name'] for c in cs[:3]) + (f' 等 {len(cs)} 人' if len(cs) > 3 else '')
+def credit(pid):
+    """署名：前 3 位 + 总人数（超过 3 位时）；SCP 编号页附上副标题"""
+    cs, a = pi.creators[pid], ALT.get(int(pi.wid[pid]))
+    d = dict(authors=names(cs))
+    if len(cs) > 3: d['na'] = len(cs)
+    if a and a != pi.title[pid] and str(pi.title[pid]).upper().startswith('SCP-'): d['sub'] = a
+    return d
+def ref_row(pid):
+    return dict(title=pi.title[pid], wid=int(pi.wid[pid]), year=int(pi.pub_local[pid].year), kind=pi.kind[pid], **credit(pid))
 
 def day_idx(ts):
     return (ts.dt.normalize() - START).dt.days
@@ -68,16 +88,18 @@ for d_, n_ in daily.votes.sort_values(ascending=False).head(3).items():
     g_ = _pt.loc[d_].sort_values(ascending=False)
     pid_ = int(g_.index[0])
     top_days.append(dict(day=int((d_ - START).days), votes=int(n_), pages=int(len(g_)), title=pi.title.get(pid_), wid=int(pi.wid.get(pid_)), n=int(g_.iloc[0]),
-                         published=int(((p.pub_local.dt.normalize() == d_) & p.work).sum())))
+                         published=int(((p.pub_local.dt.normalize() == d_) & p.work).sum()), **credit(pid_)))
 
 def page_ref(slug):
     q = p[(p.slug == slug) & ~p.is_deleted]
-    return int(q.wid.iloc[0]) if len(q) else None
+    return ref_row(int(q.page_id.iloc[0]))
 
-evergreen = [dict(title=('首页' if x['slug'] == 'main' else x['title']), year=int(x['pub_local'][:4]), votes=int(x['votes']), wid=page_ref(x['slug']))
+evergreen = [dict(votes=int(x['votes']), **page_ref(x['slug']))
              for x in arch['revived_pre2020_top'] if x['slug'] != 'main'][:6]
-# 竞赛：电竞子赛道并入电子游戏竞赛；时间区间用投稿的 P10–P90，避免晚补标签拉长赛期
-CONTEST_NAME = {'2026goi竞赛': 'GoI 竞赛', '2026creepypasta竞赛': 'Creepypasta 竞赛', '2026fr十四周年竞赛': 'FR 十四周年竞赛'}
+PICKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'picks.json'), encoding='utf-8'))
+# 竞赛：电竞子赛道并入电子游戏竞赛；正式名称、起止日期、海报取自各竞赛的中心页（picks.json）
+CONTEST = {x['tag']: x for x in PICKS['contests']}
+IMG_SIZE = pd.read_csv(os.path.join(DS, 'images.csv.gz')).drop_duplicates('asset').set_index('asset')[['w', 'h']]
 def contest_key(t):
     return '2026电子游戏竞赛' if t.startswith('_2026电竞') else t
 w26c = p[p.work & P26(p.pub_local) & p.original].copy()  # 只算原创参赛作品
@@ -87,10 +109,13 @@ contests = []
 for tag, g in ce.groupby('ctags'):
     if len(g) < 10:
         continue
-    q10, q90 = g.pub_local.quantile(0.1), g.pub_local.quantile(0.9)
     live = g[~g.is_deleted]
-    contests.append(dict(tag=tag, name=CONTEST_NAME.get(tag, tag.replace('2026', '')), entries=len(g),
-                         authors=len({c for cs in g.creators for c in cs}), first=str(q10.date()), last=str(q90.date()),
+    if tag not in CONTEST:  # 新出现的竞赛标签：先用投稿时间的 P10–P90 顶着，提醒补进 picks.json
+        print('contest without official info', tag, len(g))
+    c_ = CONTEST.get(tag) or dict(name=tag.replace('2026', ''), start=str(g.pub_local.quantile(0.1).date()), end=str(g.pub_local.quantile(0.9).date()), hub=None)
+    a_ = c_.get('poster')
+    contests.append(dict(tag=tag, name=c_['name'], entries=len(g), hub=c_['hub'], **(dict(poster=[a_, int(IMG_SIZE.w[a_]), int(IMG_SIZE.h[a_])]) if a_ in IMG_SIZE.index else {}),
+                         **({'pos': c_['pos']} if 'pos' in c_ else {}), authors=len({c for cs in g.creators for c in cs}), first=c_['start'], last=c_['end'],
                          median=float(live.rating.median()) if len(live) else None))
 contests.sort(key=lambda x: x['first'])
 fr = site2['forum_response']
@@ -138,13 +163,10 @@ SITE = dict(
     firstWorks=dict(debutRate=DEB['debut']['rate'], debutCi=DEB['debut']['ci'], debutN=DEB['debut']['n'],
                     otherRate=DEB['other']['rate'], otherCi=DEB['other']['ci'], otherN=DEB['other']['n'],
                     debutAuthors=site['debut_authors_2026']['n'], reposted=chk['delete_repost_same_title_60d']['reposted']),
-    words=[dict(word=w, label=lab, authors=buzz[g]['authors26'], docs=buzz[g]['df26'], ratio=round(buzz[g]['rate26'] / max(buzz[g]['rate_base'], 1e-9), 1))
-           for w, g, lab in [('山城', '山城', '共创设定（含“山城图书馆”）'), ('欧怀水', '欧怀水', '共创设定'), ('何意味', '何意味', '网络流行语'),
-                             ('审计', '审计', '设定词'), ('三局', '三局', '设定词')] if g in buzz],
     cwWords=[dict(word=g, authors=buzz[g]['authors26']) for g in ['虐待儿童', '性露骨', '性侵害', '自我伤害'] if g in buzz],
     citations=dict(citing=CIT['citing_others_work'], works=CIT['works_2026_live'],
-                   classics=[dict(title=x['title'], n=x['n'], year=x['year'], wid=page_ref(x['slug'])) for x in CIT['top_targets'][:6]],
-                   new=[dict(title=x['title'], n=x['n'], wid=page_ref(x['slug'])) for x in CIT['most_cited_2026_works'][:3]]),
+                   classics=[dict(n=x['n'], **page_ref(x['slug'])) for x in CIT['top_targets'][:6]],
+                   new=[dict(n=x['n'], **page_ref(x['slug'])) for x in CIT['most_cited_2026_works'][:5]]),
     maintenance=dict(maintainers=site2['maintenance']['maintainers'], works=site2['maintenance']['works_touched_by_others']),
 )
 
@@ -154,15 +176,10 @@ CAT_ORDER = [('scp', 'SCP'), ('tale', '故事'), ('goi', 'GoI 格式'), ('wander
 OBJ = [('safe', 'Safe'), ('euclid', 'Euclid'), ('keter', 'Keter'), ('thaumiel', 'Thaumiel'), ('无效化', '无效化'), ('机密分级', '机密分级'),
        ('等待分级', '等待分级'), ('ticonderoga', 'Ticonderoga'), ('apollyon', 'Apollyon'), ('archon', 'Archon')]
 live26 = p[p.work & P26(p.pub_local) & ~p.is_deleted & p.cat.isin([c for c, _ in CAT_ORDER])].copy()
-uname = u.set_index('user_id').name
-uwid = u.set_index('user_id').wid
-def names(cs):
-    return [dict(name=str(uname.get(c, '?')), wid=(int(uwid.get(c)) if uwid.get(c) is not None and not pd.isna(uwid.get(c)) else None)) for c in cs][:3]
-PICKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'picks.json'), encoding='utf-8'))
 IMG = pick_images(live26.page_id, skip=PICKS['imageSkip'])
 print('works with image', len(IMG), '/', len(live26))
 def work_row(r):
-    d = dict(title=r.title, wid=int(r.wid), rating=int(r.rating), kind=r.kind, cat=r.cat, authors=names(r.creators))
+    d = dict(title=r.title, wid=int(r.wid), rating=int(r.rating), kind=r.kind, cat=r.cat, **credit(r.page_id))
     if r.page_id in IMG: d['img'] = IMG[r.page_id]
     return d
 SITE['composition'] = [dict(cat=c, label=l, orig=int(((live26.cat == c) & live26.original).sum()), transl=int(((live26.cat == c) & ~live26.original).sum())) for c, l in CAT_ORDER]
@@ -191,8 +208,15 @@ code = {c: i for i, (c, _) in enumerate(CAT_ORDER)}
 ms = live26.assign(m=live26.pub_local.dt.month, ci=live26.cat.map(code), k=(~live26.original).astype(int)).sort_values(['m', 'ci', 'k'])
 SITE['mosaic'] = '|'.join(''.join((str(c) if k == 0 else 'abcdef'[c]) for c, k in zip(g.ci, g.k)) for _, g in ms.groupby('m'))
 
-SITE['extra'] = site_extras(p, v, f, u)
-SITE['features'] = site_features(live26, work_row)
+SITE['extra'] = site_extras(p, v, f, u, ref_row)
+SITE['features'] = site_features(live26, work_row, person_of, who)
+_rows = {r.page_id: r for r in live26.itertuples()}
+row_of = lambda pid: work_row(_rows[pid]) if pid in _rows else None
+SITE['slots'] = slot_grid(p, SITE['extra']['slots']['start'], who)
+SITE['slotSubs'] = {str(x[0]): ALT[x[1]] for x in SITE['slots'] if x[1] in ALT}
+SITE['sound'] = sound(live26, KW_SITE['works']['wall'][0][0], who, work_row)
+SITE['links'] = links(p, live26, ref_row)
+SITE['trending'] = trending(p, live26, PICKS['words'], work_row, row_of)
 # 每场竞赛分数最高的参赛作品
 _ce = ce[~ce.is_deleted].sort_values(['rating', 'page_id'], ascending=[False, True])
 for c_ in SITE['contests']:
@@ -200,6 +224,7 @@ for c_ in SITE['contests']:
     if r_ is not None:
         c_['top'] = work_row(r_)
 
+SITE['kw'] = KW_SITE
 import sys as _sys
 if '--site-only' in _sys.argv:
     SITE['userCount'] = json.load(open(os.path.join(DEST, 'site.json'))).get('userCount', 0)
@@ -327,7 +352,7 @@ def bucket(y):
     return '2015 及以前'
 BUCKETS = ['2026', '2025', '2021–2024', '2016–2020', '2015 及以前']
 
-EXTRA = user_extras(p, v, f, u)
+EXTRA = user_extras(p, v, f, u, ref_row)
 vg = dict(tuple(vn.groupby('uid')))
 fg = dict(tuple(ff.groupby('uid')))
 rg = dict(tuple(rr.groupby('uid')))
@@ -389,7 +414,7 @@ for uid in users_all:
             gyw = gy[gy.work]
             if len(gyw):
                 oldest = gyw.sort_values(['pub_y', 'page_id']).iloc[0]
-                vt['oldest'] = dict(title=pi.title.get(oldest.page_id), year=int(oldest.pub_y), wid=int(pi.wid.get(oldest.page_id)))
+                vt['oldest'] = ref_row(oldest.page_id)
         o['votes'] = vt
     # forum
     g = fg.get(uid)
@@ -413,7 +438,7 @@ for uid in users_all:
         au['top'] = [dict(title=t, rating=int(rt), wid=int(w), kind=k) for t, rt, w, k in zip(live.title, live.rating, live.wid, live.kind)][:3]
         # 时间线：最多 10 篇，多于 10 篇时取分数最高的，按发表日期排列
         tl = live.head(10).sort_values('pub_local')
-        au['list'] = [dict(title=x.title, rating=int(x.rating), wid=int(x.wid), kind=x.kind, cat=x.cat, d=str(x.pub_local.date()), **({'img': IMG[x.page_id]} if x.page_id in IMG else {})) for x in tl.itertuples()]
+        au['list'] = [dict(title=x.title, rating=int(x.rating), wid=int(x.wid), kind=x.kind, cat=x.cat, d=str(x.pub_local.date()), **({'img': IMG[x.page_id]} if x.page_id in IMG else {}), **{k: y for k, y in credit(x.page_id).items() if k == 'sub'}) for x in tl.itertuples()]
         if uid in fans: au['fans'] = fans[uid]
         if uid in walls: au['wall'] = walls[uid]
         o['author'] = au
@@ -435,7 +460,6 @@ for uid in users_all:
     written += 1
 
 SITE['userCount'] = written
-SITE['kw'] = KW_SITE
 json.dump(SITE, open(os.path.join(DEST, 'site.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump(dict(year=2026, asOf=AS_OF, demo=True, userCount=written, generatedAt=pd.Timestamp.now().isoformat()),
           open(os.path.join(DEST, 'meta.json'), 'w'), ensure_ascii=False)

@@ -17,7 +17,13 @@ def walk(v):
         for k, x in v.items(): walk(k); walk(x)
     elif isinstance(v, list):
         for x in v: walk(x)
-walk(json.load(open(site_json, encoding='utf-8')))
+site = json.load(open(site_json, encoding='utf-8'))
+# 只在浮层里出现的作品名用正文字体，不打包（否则字体要大一倍多）；声波只留会标在图上的高峰
+site.pop('slots', None); site.pop('slotSubs', None)
+site.get('links', {}).pop('nodes', None)
+site.get('features', {}).get('library', {}).pop('shelf', None)
+if 'sound' in site: site['sound']['works'] = [x for x in site['sound']['works'] if x[1] >= 25]
+walk(site)
 chars = {c for c in chars if c.isprintable() and c not in '\t\r\n'}
 cjk = [c for c in chars if ord(c) >= 0x2E80]
 font = TTFont(src)

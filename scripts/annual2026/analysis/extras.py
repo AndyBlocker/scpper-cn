@@ -43,7 +43,7 @@ def first_votes(p, v, u):
     return x.drop_duplicates(['uid', 'page_id'])[['uid', 'page_id']]
 
 
-def site_extras(p, v, f, u):
+def site_extras(p, v, f, u, ref_row):
     pi = p.set_index('page_id')
     live = set(p[~p.is_deleted].page_id)
     vn = v[in_year(v.d) & ~v.anon & (v.dir != 0)]
@@ -54,7 +54,7 @@ def site_extras(p, v, f, u):
     top = fv[fv.page_id.isin(live)].page_id.value_counts().head(5)
     per = vn[vn.page_id.isin(top.index)].groupby('page_id').dir.agg(n='size', down=lambda s: int((s < 0).sum()))
     out['firstVotes'] = dict(voters=int(fv.uid.nunique()), top=[
-        dict(title=pi.title[i], wid=int(pi.wid[i]), year=int(pi.pub_local[i].year), n=int(n), votes=int(per.n[i]), down=int(per.down[i])) for i, n in top.items()])
+        dict(n=int(n), votes=int(per.n[i]), down=int(per.down[i]), **ref_row(i)) for i, n in top.items()])
 
     # 编号：今年占的、往年占的、空着的；同一个编号今年发过几次
     m = p.slug.str.extract(r'^scp-cn-(\d{4})$')[0]
@@ -74,7 +74,7 @@ def site_extras(p, v, f, u):
     w['han'] = han_count(w.txt)
     n = p[p.work & ~p.is_deleted & in_year(p.pub_local)].merge(w[['page_id', 'han']], on='page_id')
     o = n[n.original]
-    row = lambda r: dict(title=r.title, wid=int(r.wid), han=int(r.han), rating=int(r.rating))
+    row = lambda r: dict(han=int(r.han), rating=int(r.rating), **ref_row(r.page_id))
     st = o[o.cat.isin(['scp', 'tale']) & (o.han > 0)]
     settled = st[st.pub_local < CUTOFF - pd.Timedelta(days=30)]
     lo, rows = 0, []
@@ -82,7 +82,7 @@ def site_extras(p, v, f, u):
         g = settled[(settled.han > lo) & (settled.han <= (hi or 10**9))]
         rows.append(dict(label=lab, n=len(g), median=float(g.rating.median())))
         lo = hi
-    pop = st[st.rating >= 50].sort_values('han')
+    pop = st[st.rating >= 50].sort_values('src_len')  # 按源代码长度找最短的：正文只有几个字的作品，内容往往写在代码里
     out['length'] = dict(orig=int(o.han.sum()), transl=int(n[~n.original].han.sum()), longest=row(o.sort_values('han').iloc[-1]), shortest=row(pop.iloc[0]),
                          bins=rows, rho=round(float(settled.han.corr(settled.rating, method='spearman')), 3), n=len(settled))
 
@@ -114,7 +114,7 @@ def site_extras(p, v, f, u):
     return out
 
 
-def user_extras(p, v, f, u):
+def user_extras(p, v, f, u, ref_row):
     """返回 {user_id: dict(oldWorks, firstVote, back, talk)}"""
     pi = p.set_index('page_id')
     U = u.dropna(subset=['wid'])
@@ -144,7 +144,7 @@ def user_extras(p, v, f, u):
     for uid, g in fv.groupby('uid'):
         s = g[g.page_id.isin(live)].head(3)
         if len(s):
-            put(uid, 'firstVote', dict(pages=len(g), top=[dict(title=pi.title[i], wid=int(pi.wid[i]), year=int(pi.pub_local[i].year), same=int(k) - 1) for i, k in zip(s.page_id, s.k)]))
+            put(uid, 'firstVote', dict(pages=len(g), top=[dict(same=int(k) - 1, **ref_row(i)) for i, k in zip(s.page_id, s.k)]))
 
     # 隔了一年以上又来：今年第一次活动与此前最后一条记录（全历史）的间隔
     last = pd.read_csv(os.path.join(DS, 'users_last.csv.gz')).set_index('user_id').last_local
@@ -170,6 +170,8 @@ def user_extras(p, v, f, u):
 if __name__ == '__main__':
     import json
     a = (load_pages(), load_votes(), load_forum(), load_users())
+    pi_ = a[0].set_index('page_id')
+    a = (*a, lambda i: dict(title=pi_.title[i], wid=int(pi_.wid[i])))
     print(json.dumps(site_extras(*a), ensure_ascii=False, indent=1))
     if '--users' in sys.argv:
         x = user_extras(*a)
