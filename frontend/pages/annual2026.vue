@@ -657,7 +657,7 @@ const mePages = computed<A26Page[]>(() => {
     const [k0, n0, d0] = kwkItems[0]
     const what = kwk.transl ? '翻译' : '原创'
     out.push({ ...P({ id: 'me-kw-works', title: '作品关键词', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: `你今年的${what}里反复出现的词`, big: k0, text: true, sub: kwk.n > 1 ? `在 ${fmtInt(d0)} 篇里一共出现了 ${fmtInt(n0)} 次。` : `一篇里出现了 ${fmtInt(n0)} 次。` },
+      { ty: 'hero', lead: true, label: `你今年的${what}里反复出现的词`, big: k0, text: true, sub: d0 > 1 ? `在 ${fmtInt(d0)} 篇里一共出现了 ${fmtInt(n0)} 次。` : `一篇里就出现了 ${fmtInt(n0)} 次。` },
       { ty: 'h', text: `你 ${fmtInt(kwk.n)} 篇${what}里的词`, note: '数字是出现次数' },
       { ty: 'wall', items: kwkItems.map(([k, n]) => ({ k, n })) }
     ]) }), bg: PAL.sky })
