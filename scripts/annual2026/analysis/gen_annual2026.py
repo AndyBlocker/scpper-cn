@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *  # noqa
+from images import avatar_wall, custom_avatars, pick_images
 from extras import site_extras, user_extras
 from features import site_features
 
@@ -157,8 +158,13 @@ uname = u.set_index('user_id').name
 uwid = u.set_index('user_id').wid
 def names(cs):
     return [dict(name=str(uname.get(c, '?')), wid=(int(uwid.get(c)) if uwid.get(c) is not None and not pd.isna(uwid.get(c)) else None)) for c in cs][:3]
+PICKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'picks.json'), encoding='utf-8'))
+IMG = pick_images(live26.page_id, skip=PICKS['imageSkip'])
+print('works with image', len(IMG), '/', len(live26))
 def work_row(r):
-    return dict(title=r.title, wid=int(r.wid), rating=int(r.rating), kind=r.kind, cat=r.cat, authors=names(r.creators))
+    d = dict(title=r.title, wid=int(r.wid), rating=int(r.rating), kind=r.kind, cat=r.cat, authors=names(r.creators))
+    if r.page_id in IMG: d['img'] = IMG[r.page_id]
+    return d
 SITE['composition'] = [dict(cat=c, label=l, orig=int(((live26.cat == c) & live26.original).sum()), transl=int(((live26.cat == c) & ~live26.original).sum())) for c, l in CAT_ORDER]
 cats = {}
 for c, l in CAT_ORDER:
@@ -291,6 +297,8 @@ fa = fa.groupby(['uid', 'c']).size().rename('n').reset_index().sort_values(['uid
 fav_authors = {k: [person(c, n) for c, n in zip(g.c, g.n)][:3] for k, g in fa[fa.n >= 3].groupby('uid')}
 fn_ = upv.assign(w=upv.who.astype(int))[['creators', 'w', 'page_id']].drop_duplicates()
 fn_ = fn_[fn_.w.isin(has_wid)].groupby(['creators', 'w']).size().rename('n').reset_index().sort_values(['creators', 'n', 'w'], ascending=[True, False, True])
+CUSTOM = custom_avatars(uid2wid.dropna().loc[lambda s: s.index.isin(set(vn.uid))])
+walls = {k: avatar_wall([(int(uid2wid.get(c)), uid2name.get(c) or uid2wid.get(c), n) for c, n in zip(g.w, g.n)], CUSTOM) for k, g in fn_.groupby('creators')}
 fans = {k: [person(c, n) for c, n in zip(g.w, g.n)][:3] for k, g in fn_[fn_.n >= 3].groupby('creators')}
 # 投票最像你的人：今年 +1 过的作品集合，按作品冷门程度加权（idf）的余弦相似度；双方各 ≥20 篇、重合 ≥10 篇，且两人 +1 数量相差不超过 3 倍
 # （不限倍数时，什么都投的重度投票者会成为上百人的'最像'）
@@ -405,8 +413,9 @@ for uid in users_all:
         au['top'] = [dict(title=t, rating=int(rt), wid=int(w), kind=k) for t, rt, w, k in zip(live.title, live.rating, live.wid, live.kind)][:3]
         # 时间线：最多 10 篇，多于 10 篇时取分数最高的，按发表日期排列
         tl = live.head(10).sort_values('pub_local')
-        au['list'] = [dict(title=x.title, rating=int(x.rating), wid=int(x.wid), kind=x.kind, cat=x.cat, d=str(x.pub_local.date())) for x in tl.itertuples()]
+        au['list'] = [dict(title=x.title, rating=int(x.rating), wid=int(x.wid), kind=x.kind, cat=x.cat, d=str(x.pub_local.date()), **({'img': IMG[x.page_id]} if x.page_id in IMG else {})) for x in tl.itertuples()]
         if uid in fans: au['fans'] = fans[uid]
+        if uid in walls: au['wall'] = walls[uid]
         o['author'] = au
     o['reencounter'] = int(reenc.get(uid, 0))
     if 'oldWorks' in ex: o['oldWorks'] = ex['oldWorks']

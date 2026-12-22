@@ -76,6 +76,7 @@ export interface A26Features {
   magazine: { title: string; n: number; wid: number } | null
   quotes: (A26Work & { q: string })[]
   gallery: (A26Work & { asset: number; w: number; h: number })[]
+  photos?: (A26Work & { asset: number; w: number; h: number })[]
 }
 /** 补充数据，见 scripts/annual2026/analysis/extras.py */
 export interface A26Extra {
@@ -120,7 +121,11 @@ export interface A26Dist { p50: number; p90: number; n: number }
 /** 与某个人的关系强度：n 是篇数 */
 export interface A26Tie { name: string; wid: number; n: number; sim?: number }
 export interface A26Person { name: string; wid: number | null }
-export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[] }
+/** 配图：[页面图片编号, 宽, 高] */
+export type A26Img = [number, number, number]
+/** 头像墙：[用户编号, 名字, +1 篇数] */
+export type A26Wall = [number, string, number][]
+export interface A26Work { title: string; wid: number; rating: number; kind: string; cat: string; authors: A26Person[]; img?: A26Img }
 export interface A26Category {
   label: string; n: number; orig: number; transl: number; median: number | null; mean: number | null
   monthly: [number, number][]
@@ -178,13 +183,15 @@ export interface A26User {
     supporters: number; supNewShare: number | null; citedBy: number
     top: { title: string; rating: number; wid: number; kind: string }[]
     /** 最多 10 篇，按发表日期排列 */
-    list?: { title: string; rating: number; wid: number; kind: string; cat: string; d: string }[]
+    list?: { title: string; rating: number; wid: number; kind: string; cat: string; d: string; img?: A26Img }[]
     /** 今年给 TA 的作品投 +1 最多的人（≥3 篇） */
     fans?: A26Tie[]
+    /** 投过 +1 的人，最多 90 位：前三位 +1 最多，其余换过头像的在前 */
+    wall?: A26Wall
   }
   reencounter?: number
   /** 往年发表的作品今年收到的 +1（不算自己投的） */
-  oldWorks?: { n: number; people: number; pages: number; top: { title: string; wid: number; year: number; n: number }[] }
+  oldWorks?: { n: number; people: number; pages: number; top: { title: string; wid: number; year: number; n: number }[]; wall?: A26Wall }
   /** 隔了一年以上又来：last 是上一条记录的日期 */
   back?: { last: string; days: number }
   kw?: A26UserKw
@@ -258,14 +265,18 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'list'; items: A26Row[] }
   | { ty: 'duo'; cells: { text: string; note?: string; items: A26Row[] }[] }
   /** 纵向时间轴：k 是日期或月份，x 是附带的一篇作品 */
-  | { ty: 'vtl'; items: { k: string; t: string; to?: string; s?: string; sTo?: string; by?: A26Person[]; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
+  | { ty: 'vtl'; items: { k: string; t: string; to?: string; s?: string; sTo?: string; by?: A26Person[]; img?: string; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
   | { ty: 'quotes'; items: { q: string; t: string; to: string; s: string; by?: A26Person[] }[] }
   | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
   | { ty: 'bubbles'; items: { k: string; n: number }[] }
   | { ty: 'shelf'; rows: { k: string; books: { h: number; c: string }[] }[]; max: number; legend: { k: string; c: string }[] }
   | { ty: 'gallery'; items: { src: string; w: number; h: number; t: string; to: string; s: string; by?: A26Person[] }[] }
-  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; to: string; s?: string; by?: A26Person[] }[]; bg: string; fg: string }
-  | { ty: 'poster'; k: string; v: string; t: string; to: string; s: string; by?: A26Person[]; bg: string; fg: string }
+  /** 照片墙：按原比例排满每一行 */
+  | { ty: 'photos'; items: { src: string; w: number; h: number; t: string; to: string }[] }
+  /** 头像墙：前 big 个放大，more 是没有列出的人数 */
+  | { ty: 'avatars'; items: A26Person[]; big: number; more: number }
+  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; to: string; s?: string; by?: A26Person[]; img?: string }[]; bg: string; fg: string }
+  | { ty: 'poster'; k: string; v: string; t: string; to: string; s: string; by?: A26Person[]; img?: string; bg: string; fg: string }
   | { ty: 'words'; items: { k: string; x: string; s: string }[] }
   | { ty: 'wall'; items: { k: string; n: number }[]; unit?: string }
   | { ty: 'blanks' }
@@ -282,5 +293,7 @@ export interface A26Page {
   bg: string
   fg: string
   kind?: 'cover' | 'banner' | 'end'
+  /** 整页一栏 */
+  wide?: boolean
   blocks: A26Block[]
 }

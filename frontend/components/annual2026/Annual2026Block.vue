@@ -172,6 +172,7 @@
             <b v-if="r.v" class="num">{{ r.v }}</b>
           </p>
           <p v-if="r.s" class="vt-s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></p>
+          <NuxtLink v-if="r.img && r.to" :to="r.to" target="_blank" class="vt-img" tabindex="-1" aria-hidden="true"><img :src="r.img" alt="" loading="lazy" decoding="async"></NuxtLink>
           <p v-if="r.x" class="vt-x"><span>{{ r.x.k }}</span><NuxtLink :to="r.x.to" target="_blank">{{ r.x.t }}</NuxtLink><b class="num">{{ r.x.v }}</b></p>
         </div>
       </li>
@@ -215,9 +216,23 @@
       </figure>
     </div>
 
+    <div v-else-if="b.ty === 'photos'" class="ph">
+      <NuxtLink v-for="g in b.items" :key="g.src" :to="g.to" target="_blank" :style="{ '--r': (g.w / g.h).toFixed(3) }">
+        <img :src="g.src" :width="g.w" :height="g.h" alt="" loading="lazy" decoding="async"><span>{{ g.t }}</span>
+      </NuxtLink>
+    </div>
+
+    <div v-else-if="b.ty === 'avatars'" class="aw" :class="wallSize">
+      <NuxtLink v-for="(p, i) in b.items" :key="p.wid ?? i" :to="`/user/${p.wid}`" target="_blank" :title="p.name" :class="{ big: i < b.big }">
+        <img :src="`/api/avatar/${p.wid}`" width="100" height="100" :alt="p.name" loading="lazy" decoding="async" draggable="false">
+      </NuxtLink>
+      <span v-if="b.more > 0" class="aw-more num" :class="{ long: b.more > 999 }">+{{ fmtInt(b.more) }}</span>
+    </div>
+
     <!-- 特色作品卡片 -->
     <div v-else-if="b.ty === 'feats'" class="fe" :class="`n${b.items.length}`" :style="{ '--fbg': b.bg, '--ffg': b.fg }">
-      <NuxtLink v-for="f in b.items" :key="f.k" :to="f.to" target="_blank">
+      <NuxtLink v-for="f in b.items" :key="f.k" :to="f.to" target="_blank" :class="{ im: f.img }">
+        <img v-if="f.img" :src="f.img" class="bgi" alt="" loading="lazy" decoding="async">
         <span class="fe-k">{{ f.k }}</span>
         <span class="fe-v num">{{ f.v }}<small>{{ f.u }}</small></span>
         <span class="fe-t">{{ f.t }}</span>
@@ -226,7 +241,8 @@
     </div>
 
     <!-- 单篇海报 -->
-    <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :style="{ background: b.bg, color: b.fg }">
+    <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :class="{ im: b.img }" :style="b.img ? undefined : { background: b.bg, color: b.fg }">
+      <img v-if="b.img" :src="b.img" class="bgi" alt="" loading="lazy" decoding="async">
       <span class="po-k">{{ b.k }}</span>
       <span class="po-t" :style="{ '--len': textLen(b.t) }">{{ b.t }}</span>
       <span class="po-f"><span class="po-s"><Annual2026People v-if="b.by" :people="b.by" :size="34" />{{ b.s }}</span><b class="num">{{ b.v }}</b></span>
@@ -322,6 +338,10 @@ function wallScale(n: number, items: { n: number }[]) {
 // 面积图：按 squarified treemap 切分，画布宽高比固定，格子尽量接近正方形
 const TREE_W = 100
 const TREE_H = 112
+const wallSize = computed(() => {
+  const n = props.b.ty === 'avatars' ? props.b.items.length : 0
+  return n <= 10 ? 'few' : n <= 36 ? 'mid' : ''
+})
 const treeCells = computed(() => {
   const b = props.b
   if (b.ty !== 'tree') return []
@@ -636,10 +656,38 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .fe-v small { margin-left: 4px; font-family: var(--a26-disp); font-size: 15px; letter-spacing: 0; }
 .fe-t { margin-top: auto; font-family: var(--a26-disp); font-size: 16px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
 .fe > a:hover .fe-t { text-decoration: underline; text-underline-offset: 3px; }
+/* 配图做底：压一层黑色渐变，文字用白色 */
+.im { position: relative; isolation: isolate; overflow: hidden; background: #0e0e0e; color: #fff; }
+.im::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgba(14, 14, 14, .94) 8%, rgba(14, 14, 14, .62) 48%, rgba(14, 14, 14, .34)); }
+.bgi { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 3%; }
+.fe > a.im, .fe > a.im:first-child { background: #0e0e0e; color: #fff; min-height: 210px; }
 .fe-s { margin-top: 2px; font-size: 12px; font-weight: 700; color: color-mix(in srgb, currentColor 72%, transparent); overflow-wrap: anywhere; }
 
 /* 单篇海报 */
 .po { display: flex; flex-direction: column; min-height: 230px; box-sizing: border-box; padding: 18px 20px; border-radius: 18px; text-decoration: none; container-type: inline-size; }
+/* 照片墙：每行等高，宽度按比例分配，两端对齐 */
+.ph { --h: 118px; display: flex; flex-wrap: wrap; gap: 6px; }
+.ph a { position: relative; flex: var(--r) 1 calc(var(--r) * var(--h)); height: var(--h); overflow: hidden; border-radius: 6px; background: #2a2a2a; color: #fff; }
+.ph img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+.ph span { position: absolute; inset: auto 0 0; padding: 22px 8px 6px; background: linear-gradient(to top, rgba(0, 0, 0, .78), transparent); font-family: var(--a26-disp); font-size: 11px; font-weight: 900; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph a:hover img { transform: scale(1.05); }
+/* 头像墙 */
+.aw { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-flow: dense; gap: 7px; }
+.aw.few { --a: 64px; grid-template-columns: repeat(auto-fill, var(--a)); gap: 10px; }
+.aw.mid { --a: 52px; grid-template-columns: repeat(auto-fill, minmax(var(--a), 1fr)); }
+.aw a { display: block; aspect-ratio: 1; }
+.aw a.big { grid-column: span 2; grid-row: span 2; }
+.aw img, .aw-more { display: block; width: 100%; height: 100%; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; background: #fff; object-fit: cover; transition: transform .15s; }
+.aw a.big img { border-width: 3px; }
+.aw a:hover img { transform: scale(1.12); }
+.aw-more { display: grid; place-items: center; aspect-ratio: 1; background: #0e0e0e; color: #fff; font-size: 13px; font-weight: 900; }
+.aw-more.long { font-size: 11px; }
+@media (min-width: 600px) { .aw:not(.few, .mid) { grid-template-columns: repeat(11, minmax(0, 1fr)); } }
+.vt-img { display: block; width: min(100%, 360px); margin-top: 10px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 10px; overflow: hidden; }
+.vt-img img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 22%; }
+.po.im { min-height: 320px; }
+.po.im .po-t { margin: auto 0 18px; }
+.po.im .po-f { margin-top: 0; }
 .po-k { font-size: 13px; font-weight: 700; }
 .po-t { margin: 12px 0 24px; font-family: var(--a26-disp); font-size: clamp(27px, calc(100cqw / var(--len)), 76px); font-weight: 900; line-height: 1.16; overflow-wrap: anywhere; text-wrap: balance; }
 .po:hover .po-t { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
@@ -725,6 +773,9 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .qt blockquote { font-size: 28px; }
   .sf-b { height: 52px; }
   .ga { columns: 3; }
+  .ph { --h: 200px; gap: 8px; }
+  .ph span { padding: 34px 12px 9px; font-size: 14px; }
+  .po.im { min-height: 360px; }
   .pr-row { grid-template-columns: 64px minmax(0, 1fr) 124px; }
   .pr-k, .pr-v { font-size: 15px; }
   .hd { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 40px; align-items: center; }

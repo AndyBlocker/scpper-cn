@@ -34,6 +34,12 @@ rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/  
 - `contests[].top` 是该场分数最高的原创参赛作品；个人 `author.list` 是今年的作品（最多 10 篇，取分数最高的，按日期排）。
 - 加入时间取账号的首次活动；如果名下最早的作品更早（换过账号、作品后来才署到新账号），以作品发布的日子为准。跨年时标 `sinceApprox`，这些人不算新用户。
 
+## 配图和头像墙（`images.py`）
+
+- `images.csv.gz` 由 `export.sh` 导出。`pick_images` 给每篇作品挑一张配图：只要 png/jpeg/webp、至少 320×240、宽高比 0.5–2.4、全站不超过 3 个页面用过（排除主题素材），再按文件名和像素排除图标、背景、按钮，取源代码里最靠前的一张。
+- 时间轴、海报和特色卡片用自动挑的图；看过不合适的，把 asset 写进 `picks.json` 的 `imageSkip`。照片墙用 `picks.json` 的 `photos`，是逐张看过的。最终数据冻结后，全站页上新出现的配图要再看一遍。
+- 头像墙：前三位是 +1 最多的人（至少 3 篇），其余换过头像的在前，再按篇数。是否换过头像，看本机头像缓存（`A26_AVATARS`）的文件是不是 Wikidot 默认图。数据最多存 90 人，页面最多排 77 格。
+
 ## 关键词
 
 `kw_tokens.py works|posts|read` 清洗正文并分词（繁体先逐字转简体，字表 `t2s.txt` 取自 OpenCC；先用互信息加左右熵找出站内新词再交给 jieba）。`read` 是今年有人投过票的旧作和译作。`keywords.py` 算出：

@@ -46,5 +46,11 @@ q "select uid user_id, max(t) + interval '8 hour' last_local from (
  select \"userId\" uid, timestamp t from \"Vote\" where \"userId\" is not null and timestamp < '2025-12-31 16:00'
  union all select \"userId\", timestamp from \"Revision\" where \"userId\" is not null and timestamp < '2025-12-31 16:00'
  union all select u.id, fp.\"createdAt\" from \"ForumPost\" fp join \"User\" u on u.\"wikidotId\"=fp.\"createdByWikidotId\" where fp.\"createdByType\"='user' and not fp.\"isDeleted\" and fp.\"createdAt\" < '2025-12-31 16:00') a group by 1" | gzip -1 > users_last.csv.gz & P13=$!
-for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12 $P13; do wait $p; done
+# 今年发布作品的配图：freq 是全站有多少页面用过这张图（主题素材会很多），pos 是文件名在源代码里第一次出现的位置
+q "with t as (select p.id page_id, v.source src, i.id img, i.\"imageAssetId\" asset, i.\"normalizedUrl\" url from \"Page\" p join \"PageVersion\" v on v.\"pageId\"=p.id and v.\"validTo\" is null join \"PageVersionImage\" i on i.\"pageVersionId\"=v.id
+ where i.status='RESOLVED' and not p.\"isDeleted\" and p.\"firstPublishedAt\" >= '2025-12-31 16:00' and p.\"firstPublishedAt\" + interval '8 hour' < '$END'),
+fr as (select i.\"imageAssetId\" asset, count(distinct v.\"pageId\") n from \"PageVersionImage\" i join \"PageVersion\" v on v.id=i.\"pageVersionId\" and v.\"validTo\" is null where i.\"imageAssetId\" in (select asset from t) group by 1)
+select t.page_id, t.img, t.asset, a.width w, a.height h, a.\"mimeType\" mime, a.\"storagePath\" path, fr.n freq, strpos(lower(t.src), lower(regexp_replace(t.url, '^.*/', ''))) pos, left(t.url,240) url
+from t join \"ImageAsset\" a on a.id=t.asset and a.status='READY' join fr on fr.asset=t.asset" | gzip -1 > images.csv.gz & P14=$!
+for p in $P1 $P3 $P4 $P5 $P6 $P7 $P8 $P9 $P10 $P11 $P12 $P13 $P14; do wait $p; done
 ls -la; echo EXPORT_DONE

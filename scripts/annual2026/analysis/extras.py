@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *  # noqa
+from images import avatar_wall, custom_avatars
 
 START = pd.Timestamp('2026-01-01')
 SERIES = 4000  # 今年在填的 SCP-CN 编号段
@@ -127,11 +128,13 @@ def user_extras(p, v, f, u):
     o['creators'] = o.creators.astype(int)
     m = vn[vn.dir > 0][['page_id', 'uid']].drop_duplicates().merge(o, on='page_id')
     m = m[m.uid != m.creators]
+    custom = custom_avatars(uid2wid[a] for a in m.uid.unique() if a in uid2wid)
     for uid, g in m.groupby('creators'):
         c = g.page_id.value_counts()
         c = c.reset_index().sort_values(['count', 'page_id'], ascending=[False, True])
         put(uid, 'oldWorks', dict(n=len(g), people=int(g.uid.nunique()), pages=len(c), top=[
-            dict(title=pi.title[i], wid=int(pi.wid[i]), year=int(pi.pub_local[i].year), n=int(x)) for i, x in zip(c.page_id.head(5), c['count'].head(5))]))
+            dict(title=pi.title[i], wid=int(pi.wid[i]), year=int(pi.pub_local[i].year), n=int(x)) for i, x in zip(c.page_id.head(5), c['count'].head(5))],
+            wall=avatar_wall([(int(uid2wid[a]), name.get(a), int(k)) for a, k in g.uid.value_counts().items() if a in uid2wid], custom)))
 
     # 第一票：pages = 那天投了几篇，same = 另有多少位新人第一天也投了它
     fv = first_votes(p, v, u)

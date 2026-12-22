@@ -76,4 +76,12 @@ def site_features(live, work_row):
         if r is None:
             print('image dropped', q); continue
         out['gallery'].append(dict(asset=q['asset'], w=q['w'], h=q['h'], **work_row(r)))
+    sz = pd.read_csv(os.path.join(DS, 'images.csv.gz')).drop_duplicates('asset').set_index('asset')
+    out['photos'] = []
+    for a in picks['photos']:
+        r = by_wid.get(a['wid'])
+        if r is None or a['asset'] not in sz.index:
+            print('photo dropped', a); continue
+        out['photos'].append((r.pub_local, dict(asset=a['asset'], w=int(sz.w[a['asset']]), h=int(sz.h[a['asset']]), **work_row(r))))
+    out['photos'] = [x for _, x in sorted(out['photos'], key=lambda t: t[0])]
     return out

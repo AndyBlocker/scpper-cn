@@ -103,7 +103,7 @@
           </div>
 
           <!-- 普通页：左侧主数字（桌面端固定），右侧细节 -->
-          <div v-else class="pg-in" :class="{ solo: !mainOf(pg).length }">
+          <div v-else class="pg-in" :class="{ solo: !pg.wide && !mainOf(pg).length, wide: pg.wide }">
             <div class="pg-lead">
               <Annual2026Block v-for="(b, i) in leadOf(pg)" :key="i" :b="b" />
             </div>
@@ -140,7 +140,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { A26Block, A26Category, A26Page, A26Person, A26Site, A26Tie, A26User, A26Work } from '~/composables/useAnnual2026'
+import type { A26Block, A26Category, A26Img, A26Page, A26Person, A26Site, A26Tie, A26User, A26Wall, A26Work } from '~/composables/useAnnual2026'
 import { CAT_COLORS, PAL, dayLabel, fmtGrowth, fmtInt, fmtPct, fmtWan, isoDay } from '~/composables/useAnnual2026'
 import { useAuth } from '~/composables/useAuth'
 import { normalizeBffBase, resolveAssetUrl } from '~/utils/assetUrl'
@@ -172,6 +172,18 @@ const wan = (n: number) => fmtInt(n / 1e4)
 const authorLine = (w: A26Work) => w.authors.map(a => a.name).join('、')
 /** 整个词一起换行：空格换成不断行空格，连字符和汉字之间加不断行标记；太长放不下时仍可断开 */
 const keep = (t: string) => t.replace(/ /g, '\u00A0').replace(/[-\u4E00-\u9FFF](?=.)/g, '$&\u2060')
+/** 作品配图的缩略图地址 */
+const pic = (im?: A26Img) => im && resolveAssetUrl(`/page-images/${im[0]}`, bffBase, { variant: 'low' })
+/** 头像墙；total 是全部人数。最多 77 格，手机 7 列、电脑 11 列都正好排满；大头像占 4 格，最后一格是没列出的人数 */
+function wallBlocks(text: string, wall: A26Wall | undefined, total: number): (A26Block | false)[] {
+  if (!wall?.length) return []
+  const big = total >= 24 ? wall.slice(0, 3).filter(x => x[2] >= 3).length : 0
+  const show = total + big * 3 <= 77 ? wall : wall.slice(0, 76 - big * 3)
+  return [
+    { ty: 'h', text, note: big > 1 ? `大头像是 +1 最多的 ${big} 人` : big ? '大头像是 +1 最多的人' : undefined },
+    { ty: 'avatars', items: show.map(([wid, name]) => ({ wid, name })), big, more: Math.max(0, total - show.length) }
+  ]
+}
 /** 小字里的署名：头像 + 名字，tail 接在名字后面 */
 const byline = (w: A26Work, tail = ''): { s: string; by?: A26Person[] } => ({ s: w.authors.map(a => keep(a.name)).join('、') + (tail ? `\u00A0· ${keep(tail)}` : ''), by: w.authors })
 const kindLabel = (k: string) => (k === 'original' ? '原创' : k === 'translation' ? '翻译' : k)
@@ -271,7 +283,7 @@ const sitePages = computed<A26Page[]>(() => {
   // ---- 各类别 ----
   const share = (n: number) => `占全部新作的 ${pct0(n / total)}。`
   const catGrid = (d: A26Category): A26Block => ({ ty: 'grid', lead: true, items: [{ v: fmtInt(d.orig), k: '原创' }, { v: fmtInt(d.transl), k: '翻译' }, { v: signed(d.median), k: '评分中位数' }, { v: signed(d.mean == null ? null : Math.round(d.mean)), k: '评分平均数' }] })
-  const poster = (w: A26Work, k: string, bg: string, fg: string): A26Block => ({ ty: 'poster', k, v: signed(w.rating), t: w.title, to: `/page/${w.wid}`, ...byline(w), bg, fg })
+  const poster = (w: A26Work, k: string, bg: string, fg: string): A26Block => ({ ty: 'poster', k, v: signed(w.rating), t: w.title, to: `/page/${w.wid}`, ...byline(w), img: pic(w.img), bg, fg })
   // 榜上原创和翻译都有时才标明是哪一种
   const rank = (ws: A26Work[], from = 0) => ws.map((w, i) => ({ n: String(i + 1 + from), t: w.title, to: `/page/${w.wid}`, ...byline(w, new Set(ws.map(x => x.kind)).size > 1 ? kindLabel(w.kind) : ''), v: signed(w.rating) }))
   const makers = (d: A26Category): A26Block => ({ ty: 'duo', cells: nn([
@@ -285,13 +297,17 @@ const sitePages = computed<A26Page[]>(() => {
     revised: ['修改次数最多', (n: number) => [fmtInt(n), '次']],
     coauthors: ['合著人数最多', (n: number) => [fmtInt(n), '位作者']]
   } as const
-  const feat = (cat: string, key: keyof typeof FEAT, k?: string) => {
+  // 同一篇作品的配图全站只出现一次：每月最高分的时间轴 > 特色卡片、艺术作品 > 照片墙
+  const monthShown = new Set((ft?.monthTop || []).filter(w => w.img).map(w => w.wid))
+  const featShown = new Set(Object.values(ft?.feats || {}).flatMap(c => Object.values(c)).filter(w => w?.img).map(w => w!.wid))
+  type FeatCard = Extract<A26Block, { ty: 'feats' }>['items'][number]
+  const feat = (cat: string, key: keyof typeof FEAT, k?: string): FeatCard | null => {
     const w = ft?.feats[cat]?.[key]
     if (!w) return null
     const [v, u] = FEAT[key][1](w.n)
-    return { k: k || FEAT[key][0], v: v!, u: u!, t: w.title, to: `/page/${w.wid}`, ...byline(w) }
+    return { k: k || FEAT[key][0], v: v!, u: u!, t: w.title, to: `/page/${w.wid}`, ...byline(w), img: monthShown.has(w.wid) ? undefined : pic(w.img) }
   }
-  const feats = (items: (ReturnType<typeof feat> | false | null | undefined)[], bg: string = PAL.ink, fg: string = PAL.white): A26Block | null => {
+  const feats = (items: (FeatCard | false | null | undefined)[], bg: string = PAL.ink, fg: string = PAL.white): A26Block | null => {
     const x = nn(items)
     return x.length ? { ty: 'feats', items: x, bg, fg } : null
   }
@@ -391,7 +407,7 @@ const sitePages = computed<A26Page[]>(() => {
       ] },
       { ty: 'h', lead: true, text: '分数最高的艺术作品' },
       { ty: 'list', lead: true, items: rank(art.top) },
-      !!ft?.gallery.length && { ty: 'gallery', items: ft.gallery.map(g => ({ src: resolveAssetUrl(`/page-images/${g.asset}`, bffBase, { variant: 'low' }), w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}`, ...byline(g) })) },
+      !!ft?.gallery.length && { ty: 'gallery', items: ft.gallery.filter(g => !monthShown.has(g.wid)).map(g => ({ src: resolveAssetUrl(`/page-images/${g.asset}`, bffBase, { variant: 'low' }), w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}`, ...byline(g) })) },
       { ty: 'h', text: '分数最高的文章' },
       { ty: 'list', items: rank(article.top) },
       feats([mag && { k: '今年出刊', v: fmtInt(mag.n), u: '期', t: mag.title, to: `/page/${mag.wid}`, s: '' }, feat('article', 'longest', '篇幅最长的文章')])
@@ -399,6 +415,13 @@ const sitePages = computed<A26Page[]>(() => {
   }
 
   // 年度高分：每月一篇
+  if (ft?.photos?.length) {
+    Work({ id: 'photos', title: '配图', bg: PAL.ink, fg: PAL.white, wide: true, blocks: [
+      { ty: 'hero', lead: true, label: '今年原创作品里的', big: '配图', text: true },
+      { ty: 'photos', items: ft.photos.filter(g => !monthShown.has(g.wid) && !featShown.has(g.wid)).map(g => ({ src: pic([g.asset, g.w, g.h])!, w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}` })) }
+    ] })
+  }
+
   const top = s.topWorks
   const t0 = top.original[0]
   if (t0) {
@@ -407,7 +430,7 @@ const sitePages = computed<A26Page[]>(() => {
       { ty: 'h', lead: true, text: '原创前五名' },
       { ty: 'list', lead: true, items: top.original.slice(0, 5).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, ...byline(w, CAT_LONG[w.cat] || w.cat), v: signed(w.rating) })) },
       !!ft?.monthTop.length && { ty: 'h', text: '每月最高分的原创' },
-      !!ft?.monthTop.length && { ty: 'vtl', items: ft.monthTop.map(w => ({ k: `${w.m}月`, t: w.title, to: `/page/${w.wid}`, ...byline(w, CAT_LONG[w.cat] || w.cat), v: signed(w.rating), c: CAT_COLORS[w.cat] })) }
+      !!ft?.monthTop.length && { ty: 'vtl', items: ft.monthTop.map(w => ({ k: `${w.m}月`, t: w.title, to: `/page/${w.wid}`, ...byline(w, CAT_LONG[w.cat] || w.cat), img: pic(w.img), v: signed(w.rating), c: CAT_COLORS[w.cat] })) }
     ]) })
   }
 
@@ -671,21 +694,17 @@ const mePages = computed<A26Page[]>(() => {
   const owRows = ow?.top.map((x, i) => ({ n: String(i + 1), t: x.title, to: `/page/${x.wid}`, s: `发布于 ${x.year} 年`, v: `${fmtInt(x.n)} 个` })) || []
   if (a) {
     const sup = a.supporters
-    const k = Math.max(1, Math.ceil(sup / 560))
-    const newN = a.supNewShare != null ? Math.round(a.supNewShare * sup) : 0
     const tl = a.list || []
     out.push(P({ id: 'me-works', title: '作品', blocks: nn<A26Block>([
       { ty: 'hero', lead: true, label: '你今年发表了', big: fmtInt(a.works), unit: '篇作品', sub: a.live === a.works ? undefined : a.live === 0 ? (a.works > 1 ? '后来都删除了。' : '后来删除了。') : `其中 ${fmtInt(a.works - a.live)} 篇后来删除了。` },
       { ty: 'grid', lead: true, items: nn([
         a.top[0] && { v: signed(a.top[0].rating), k: '最高分' },
         sup > 0 && { v: fmtInt(sup), k: '给你投 +1 的人' },
-        newN > 0 && { v: fmtInt(newN), u: '位', k: '其中的新用户', dot: PAL.orange },
         a.citedBy > 0 && { v: fmtInt(a.citedBy), u: '次', k: '被别人的新作链接' }
       ]) },
       tl.length > 0 && { ty: 'h', text: a.live > tl.length ? `分数最高的 ${tl.length} 篇` : '今年的作品' },
-      tl.length > 0 && { ty: 'vtl', items: tl.map(w => ({ k: md(w.d), t: w.title, to: `/page/${w.wid}`, s: `${CAT_LONG[w.cat] || w.cat} · ${kindLabel(w.kind)}`, v: signed(w.rating), c: CAT_COLORS[w.cat] })) },
-      sup > 2 && { ty: 'h', text: `给你投 +1 的 ${fmtInt(sup)} 人`, note: k > 1 ? `一个点是 ${k} 人` : '一个点是一个人' },
-      sup > 2 && { ty: 'dots', px: sup <= 60 ? 22 : sup <= 240 ? 14 : 10, items: Array.from({ length: Math.ceil(sup / k) }, (_, i) => (i < Math.round(newN / k) ? PAL.orange : PAL.ink)) },
+      tl.length > 0 && { ty: 'vtl', items: tl.map(w => ({ k: md(w.d), t: w.title, to: `/page/${w.wid}`, s: `${CAT_LONG[w.cat] || w.cat} · ${kindLabel(w.kind)}`, img: pic(w.img), v: signed(w.rating), c: CAT_COLORS[w.cat] })) },
+      ...wallBlocks(sup > 1 ? `给你投 +1 的 ${fmtInt(sup)} 人` : '给你投 +1 的人', a.wall, sup),
       ow && { ty: 'h', text: '往年作品今年收到的 +1', note: `共 ${fmtInt(ow.n)} 个` },
       ow && { ty: 'list', items: owRows.slice(0, 3) }
     ]) }))
@@ -703,11 +722,12 @@ const mePages = computed<A26Page[]>(() => {
     ] }))
   } else if (ow && !a) {
     // 今年没有新作的老作者：看往年的作品
-    out.push(P({ id: 'me-old-works', title: '往年的作品', bg: PAL.sky, blocks: [
-      { ty: 'hero', lead: true, label: '你往年的作品今年收到', big: fmtInt(ow.n), unit: '个 +1', sub: ow.people > 1 ? `来自 ${fmtInt(ow.people)} 个人。` : undefined },
+    out.push(P({ id: 'me-old-works', title: '往年的作品', bg: PAL.sky, blocks: nn<A26Block>([
+      { ty: 'hero', lead: true, label: '你往年的作品今年收到', big: fmtInt(ow.n), unit: '个 +1' },
       { ty: 'h', text: ow.pages > 1 ? '今年收到 +1 最多的作品' : '收到 +1 的作品' },
-      { ty: 'list', items: owRows }
-    ] }))
+      { ty: 'list', items: owRows },
+      ...wallBlocks(ow.people > 1 ? `投 +1 的 ${fmtInt(ow.people)} 人` : '投 +1 的人', ow.wall, ow.people)
+    ]) }))
   }
 
   // 投票
@@ -1178,6 +1198,8 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
   .a26-pg { padding: 112px 0 104px; display: flex; flex-direction: column; justify-content: center; }
   .pg-in { --gut: 0px; width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 56px; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: clamp(56px, 7vw, 112px); align-items: start; }
   .pg-in.solo { grid-template-columns: minmax(0, 860px); }
+  .pg-in.wide { grid-template-columns: minmax(0, 1fr); row-gap: 36px; }
+  .pg-in.wide .pg-lead { position: static; }
   .pg-lead { position: sticky; top: 112px; }
   .pg-main { margin-top: 0; padding-top: 6px; }
 
