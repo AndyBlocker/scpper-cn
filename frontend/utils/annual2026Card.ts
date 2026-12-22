@@ -15,6 +15,7 @@ export interface A26CardData {
   /** 关键词，没有就不画这一行 */
   words: string[]
   url: string
+  avatar?: HTMLImageElement | null
 }
 
 export const A26_CARD_W = 1080
@@ -291,14 +292,49 @@ export function drawAnnual2026Card(
 
     y += headerHeight + 40
 
-    const name = fit(d.name, width, 104, 92, 42, 'heading')
+    // 头像在左，名字和加入年份在右，两边竖直居中
+    const avatarSize = d.avatar ? 128 : 0
+    const nameX = margin + (avatarSize ? avatarSize + 30 : 0)
+    const nameWidth = width - (nameX - margin)
+    const name = fit(d.name, nameWidth, 104, 92, 42, 'heading')
     const nameHeight = Math.max(42, name.bounds.height)
+    const nameTop = y
+    const nameBlock = nameHeight + (d.since ? 50 : 0)
+    const nameArea = Math.max(avatarSize, nameBlock)
+    y += (nameArea - nameBlock) / 2
+
+    if (d.avatar) {
+      const r = avatarSize / 2
+      const cy = nameTop + nameArea / 2
+      const side = Math.min(d.avatar.naturalWidth, d.avatar.naturalHeight)
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(margin + r, cy, r, 0, Math.PI * 2)
+      ctx.fillStyle = COLORS.white
+      ctx.fill()
+      ctx.beginPath()
+      ctx.arc(margin + r, cy, r - 4, 0, Math.PI * 2)
+      ctx.clip()
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(
+        d.avatar,
+        (d.avatar.naturalWidth - side) / 2,
+        (d.avatar.naturalHeight - side) / 2,
+        side,
+        side,
+        margin,
+        cy - r,
+        avatarSize,
+        avatarSize
+      )
+      ctx.restore()
+    }
 
     textBox(
       name.text,
-      margin,
+      nameX,
       y,
-      width,
+      nameWidth,
       nameHeight,
       name.size,
       name.size,
@@ -308,11 +344,10 @@ export function drawAnnual2026Card(
 
     if (d.since) {
       y += 18
-      textBox(d.since, margin, y, width, 32, 26, 18, 'small')
-      y += 32
+      textBox(d.since, nameX, y, nameWidth, 32, 26, 18, 'small')
     }
 
-    y += 34
+    y = nameTop + nameArea + 34
 
     const stats = d.stats.slice(0, 4)
     const tileHeight = stats.length > 0 ? 132 : 0

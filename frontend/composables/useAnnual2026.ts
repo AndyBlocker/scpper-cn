@@ -239,10 +239,10 @@ export const FIRST_TYPE_LABEL: Record<string, string> = {
 }
 
 // ---------- 页面由"块"组成；每种块对应 Annual2026Block 里的一种画法 ----------
-/** to 是标题的链接，sTo 是小字的链接 */
-export interface A26Row { n: string; c?: string; t: string; to?: string; s?: string; sTo?: string; v: string }
+/** to 是标题的链接，sTo 是小字的链接；av 是标题本人的头像，by 是小字里各位作者的头像 */
+export interface A26Row { n: string; c?: string; t: string; to?: string; s?: string; sTo?: string; v: string; av?: A26Person; by?: A26Person[] }
 export type A26Block = { lead?: boolean } & (
-  | { ty: 'hero'; label: string; big?: string; unit?: string; sub?: string; chip?: string; mark?: string; markBg?: string; to?: string; text?: boolean }
+  | { ty: 'hero'; label: string; big?: string; unit?: string; sub?: string; chip?: string; mark?: string; markBg?: string; to?: string; text?: boolean; av?: A26Person; by?: A26Person[] }
   | { ty: 'h'; text: string; note?: string }
   | { ty: 'text'; text: string }
   | { ty: 'grid'; items: { v: string; u?: string; k: string; d?: string; dot?: string }[]; cols?: number; wcols?: number; size?: 's' | 'm' | 'l' }
@@ -258,14 +258,14 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'list'; items: A26Row[] }
   | { ty: 'duo'; cells: { text: string; note?: string; items: A26Row[] }[] }
   /** 纵向时间轴：k 是日期或月份，x 是附带的一篇作品 */
-  | { ty: 'vtl'; items: { k: string; t: string; to?: string; s?: string; sTo?: string; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
-  | { ty: 'quotes'; items: { q: string; t: string; to: string; s: string }[] }
+  | { ty: 'vtl'; items: { k: string; t: string; to?: string; s?: string; sTo?: string; by?: A26Person[]; v?: string; c?: string; x?: { k: string; t: string; to: string; v: string } }[] }
+  | { ty: 'quotes'; items: { q: string; t: string; to: string; s: string; by?: A26Person[] }[] }
   | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
   | { ty: 'bubbles'; items: { k: string; n: number }[] }
   | { ty: 'shelf'; rows: { k: string; books: { h: number; c: string }[] }[]; max: number; legend: { k: string; c: string }[] }
-  | { ty: 'gallery'; items: { src: string; w: number; h: number; t: string; to: string; s: string }[] }
-  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; to: string; s?: string }[]; bg: string; fg: string }
-  | { ty: 'poster'; k: string; v: string; t: string; to: string; s: string; bg: string; fg: string }
+  | { ty: 'gallery'; items: { src: string; w: number; h: number; t: string; to: string; s: string; by?: A26Person[] }[] }
+  | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; to: string; s?: string; by?: A26Person[] }[]; bg: string; fg: string }
+  | { ty: 'poster'; k: string; v: string; t: string; to: string; s: string; by?: A26Person[]; bg: string; fg: string }
   | { ty: 'words'; items: { k: string; x: string; s: string }[] }
   | { ty: 'wall'; items: { k: string; n: number }[]; unit?: string }
   | { ty: 'blanks' }

@@ -52,6 +52,7 @@
             </div>
             <div class="bn-body" :class="{ two: !me && noRecord }">
               <template v-if="me">
+                <Annual2026People :people="[me]" :size="88" />
                 <p class="bn-name">{{ me.name }}</p>
                 <p v-if="sinceLine" class="bn-sub">{{ sinceLine }}</p>
                 <button v-if="mePages.length" type="button" class="pill ink" @click="goId(mePages[0]!.id)">往下看 <span aria-hidden="true">↓</span></button>
@@ -139,7 +140,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { A26Block, A26Category, A26Page, A26Site, A26Tie, A26User, A26Work } from '~/composables/useAnnual2026'
+import type { A26Block, A26Category, A26Page, A26Person, A26Site, A26Tie, A26User, A26Work } from '~/composables/useAnnual2026'
 import { CAT_COLORS, PAL, dayLabel, fmtGrowth, fmtInt, fmtPct, fmtWan, isoDay } from '~/composables/useAnnual2026'
 import { useAuth } from '~/composables/useAuth'
 import { normalizeBffBase, resolveAssetUrl } from '~/utils/assetUrl'
@@ -169,6 +170,10 @@ const signedHalf = (n: number) => (Number.isInteger(n) ? signed(n) : `${n >= 0 ?
 /** 以万为单位的数字部分 */
 const wan = (n: number) => fmtInt(n / 1e4)
 const authorLine = (w: A26Work) => w.authors.map(a => a.name).join('、')
+/** 整个词一起换行：空格换成不断行空格，连字符和汉字之间加不断行标记；太长放不下时仍可断开 */
+const keep = (t: string) => t.replace(/ /g, '\u00A0').replace(/[-\u4E00-\u9FFF](?=.)/g, '$&\u2060')
+/** 小字里的署名：头像 + 名字，tail 接在名字后面 */
+const byline = (w: A26Work, tail = ''): { s: string; by?: A26Person[] } => ({ s: w.authors.map(a => keep(a.name)).join('、') + (tail ? `\u00A0· ${keep(tail)}` : ''), by: w.authors })
 const kindLabel = (k: string) => (k === 'original' ? '原创' : k === 'translation' ? '翻译' : k)
 // 个人关键词按次数从多到少排，主词和词墙里最大的词保持一致
 function byCount<T extends [string, number, ...number[]]>(items?: T[]): T[] {
@@ -266,12 +271,12 @@ const sitePages = computed<A26Page[]>(() => {
   // ---- 各类别 ----
   const share = (n: number) => `占全部新作的 ${pct0(n / total)}。`
   const catGrid = (d: A26Category): A26Block => ({ ty: 'grid', lead: true, items: [{ v: fmtInt(d.orig), k: '原创' }, { v: fmtInt(d.transl), k: '翻译' }, { v: signed(d.median), k: '评分中位数' }, { v: signed(d.mean == null ? null : Math.round(d.mean)), k: '评分平均数' }] })
-  const poster = (w: A26Work, k: string, bg: string, fg: string): A26Block => ({ ty: 'poster', k, v: signed(w.rating), t: w.title, to: `/page/${w.wid}`, s: authorLine(w), bg, fg })
+  const poster = (w: A26Work, k: string, bg: string, fg: string): A26Block => ({ ty: 'poster', k, v: signed(w.rating), t: w.title, to: `/page/${w.wid}`, ...byline(w), bg, fg })
   // 榜上原创和翻译都有时才标明是哪一种
-  const rank = (ws: A26Work[], from = 0) => ws.map((w, i) => ({ n: String(i + 1 + from), t: w.title, to: `/page/${w.wid}`, s: new Set(ws.map(x => x.kind)).size > 1 ? `${authorLine(w)} · ${kindLabel(w.kind)}` : authorLine(w), v: signed(w.rating) }))
+  const rank = (ws: A26Work[], from = 0) => ws.map((w, i) => ({ n: String(i + 1 + from), t: w.title, to: `/page/${w.wid}`, ...byline(w, new Set(ws.map(x => x.kind)).size > 1 ? kindLabel(w.kind) : ''), v: signed(w.rating) }))
   const makers = (d: A26Category): A26Block => ({ ty: 'duo', cells: nn([
-    d.authors.length > 0 && { text: '原创作者', note: '按总分', items: d.authors.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, to: a.wid ? `/user/${a.wid}` : undefined, s: `${a.works} 篇`, v: signed(a.rating) })) },
-    d.translators.length > 0 && { text: '译者', note: '按篇数', items: d.translators.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, to: a.wid ? `/user/${a.wid}` : undefined, s: `总分 ${signed(a.rating)}`, v: `${a.works} 篇` })) }
+    d.authors.length > 0 && { text: '原创作者', note: '按总分', items: d.authors.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, av: a, to: a.wid ? `/user/${a.wid}` : undefined, s: `${a.works} 篇`, v: signed(a.rating) })) },
+    d.translators.length > 0 && { text: '译者', note: '按篇数', items: d.translators.slice(0, 3).map((a, i) => ({ n: String(i + 1), t: a.name, av: a, to: a.wid ? `/user/${a.wid}` : undefined, s: `总分 ${signed(a.rating)}`, v: `${a.works} 篇` })) }
   ]) })
   // 特色作品：最长、讨论最多、修改最多、合著最多
   const FEAT = {
@@ -284,7 +289,7 @@ const sitePages = computed<A26Page[]>(() => {
     const w = ft?.feats[cat]?.[key]
     if (!w) return null
     const [v, u] = FEAT[key][1](w.n)
-    return { k: k || FEAT[key][0], v: v!, u: u!, t: w.title, to: `/page/${w.wid}`, s: authorLine(w) }
+    return { k: k || FEAT[key][0], v: v!, u: u!, t: w.title, to: `/page/${w.wid}`, ...byline(w) }
   }
   const feats = (items: (ReturnType<typeof feat> | false | null | undefined)[], bg: string = PAL.ink, fg: string = PAL.white): A26Block | null => {
     const x = nn(items)
@@ -327,7 +332,7 @@ const sitePages = computed<A26Page[]>(() => {
       catGrid(tale),
       { ty: 'vstack', lead: true, ht: 170, legend: [{ k: '原创', c: PAL.ink }, { k: '翻译', c: PAL.white }], items: tale.monthly.map(m => [{ v: m[0], c: PAL.ink }, { v: m[1], c: PAL.white }]), tagAt: mi, tag: `${mi + 1} 月 · ${fmtInt(mon[mi])} 篇`, labels: mon.map((_, i) => String(i + 1)) },
       !!ft?.quotes.length && { ty: 'h', text: '开头第一句' },
-      !!ft?.quotes.length && { ty: 'quotes', items: ft.quotes.map(q => ({ q: q.q, t: `《${q.title}》`, to: `/page/${q.wid}`, s: authorLine(q) })) },
+      !!ft?.quotes.length && { ty: 'quotes', items: ft.quotes.map(q => ({ q: q.q, t: `《${q.title}》`, to: `/page/${q.wid}`, ...byline(q) })) },
       { ty: 'h', text: '分数最高的故事' },
       { ty: 'list', items: rank(tale.top) },
       feats([feat('tale', 'longest'), feat('tale', 'coauthors'), feat('tale', 'discussed')], PAL.orange, PAL.ink),
@@ -386,7 +391,7 @@ const sitePages = computed<A26Page[]>(() => {
       ] },
       { ty: 'h', lead: true, text: '分数最高的艺术作品' },
       { ty: 'list', lead: true, items: rank(art.top) },
-      !!ft?.gallery.length && { ty: 'gallery', items: ft.gallery.map(g => ({ src: resolveAssetUrl(`/page-images/${g.asset}`, bffBase, { variant: 'low' }), w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}`, s: authorLine(g) })) },
+      !!ft?.gallery.length && { ty: 'gallery', items: ft.gallery.map(g => ({ src: resolveAssetUrl(`/page-images/${g.asset}`, bffBase, { variant: 'low' }), w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}`, ...byline(g) })) },
       { ty: 'h', text: '分数最高的文章' },
       { ty: 'list', items: rank(article.top) },
       feats([mag && { k: '今年出刊', v: fmtInt(mag.n), u: '期', t: mag.title, to: `/page/${mag.wid}`, s: '' }, feat('article', 'longest', '篇幅最长的文章')])
@@ -398,11 +403,11 @@ const sitePages = computed<A26Page[]>(() => {
   const t0 = top.original[0]
   if (t0) {
     Work({ id: 'top', title: '年度高分', blocks: nn<A26Block>([
-      { ty: 'hero', lead: true, label: '今年最高分', big: signed(t0.rating), sub: `《${t0.title}》，作者 ${authorLine(t0)}` },
+      { ty: 'hero', lead: true, label: '今年最高分', big: signed(t0.rating), sub: `《${t0.title}》`, by: t0.authors },
       { ty: 'h', lead: true, text: '原创前五名' },
-      { ty: 'list', lead: true, items: top.original.slice(0, 5).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${CAT_LONG[w.cat] || w.cat}`, v: signed(w.rating) })) },
+      { ty: 'list', lead: true, items: top.original.slice(0, 5).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, ...byline(w, CAT_LONG[w.cat] || w.cat), v: signed(w.rating) })) },
       !!ft?.monthTop.length && { ty: 'h', text: '每月最高分的原创' },
-      !!ft?.monthTop.length && { ty: 'vtl', items: ft.monthTop.map(w => ({ k: `${w.m}月`, t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${CAT_LONG[w.cat] || w.cat}`, v: signed(w.rating), c: CAT_COLORS[w.cat] })) }
+      !!ft?.monthTop.length && { ty: 'vtl', items: ft.monthTop.map(w => ({ k: `${w.m}月`, t: w.title, to: `/page/${w.wid}`, ...byline(w, CAT_LONG[w.cat] || w.cat), v: signed(w.rating), c: CAT_COLORS[w.cat] })) }
     ]) })
   }
 
@@ -449,7 +454,7 @@ const sitePages = computed<A26Page[]>(() => {
     { ty: 'h', text: '各语种' },
     { ty: 'pairs', aLabel: '2025', bLabel: '2026', items: [...tr.branches].sort((a, b) => b.y2026 - a.y2026).map(b => ({ k: b.label, a: b.y2025, b: b.y2026, label: `${fmtInt(b.y2025)} → ${fmtInt(b.y2026)}`, c: b.key === 'en' ? PAL.sky : b.key === 'jp' ? PAL.orange : PAL.violet })) },
     top.translation.length > 0 && { ty: 'h', text: '分数最高的翻译' },
-    top.translation.length > 0 && { ty: 'list', items: top.translation.slice(0, 5).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, s: `${authorLine(w)} · ${CAT_LONG[w.cat] || w.cat}`, v: signed(w.rating) })) }
+    top.translation.length > 0 && { ty: 'list', items: top.translation.slice(0, 5).map((w, i) => ({ n: String(i + 1), c: CAT_COLORS[w.cat], t: w.title, to: `/page/${w.wid}`, ...byline(w, CAT_LONG[w.cat] || w.cat), v: signed(w.rating) })) }
   ]) })
 
   // 作品关键词
@@ -602,7 +607,7 @@ const userError = ref<string | null>(null)
 /** 登录了但今年没有任何记录 */
 const noRecord = ref(false)
 let lastWid = 0
-const topThree = computed(() => (site.value?.topWorks.original || []).slice(0, 3).map((w, i) => ({ n: String(i + 1), t: w.title, to: `/page/${w.wid}`, s: authorLine(w), v: signed(w.rating) })))
+const topThree = computed(() => (site.value?.topWorks.original || []).slice(0, 3).map((w, i) => ({ n: String(i + 1), t: w.title, to: `/page/${w.wid}`, ...byline(w), v: signed(w.rating) })))
 const myWid = computed(() => {
   const w = (authUser.value as any)?.linkedWikidotId
   return typeof w === 'number' ? w : null
@@ -630,7 +635,7 @@ const mePages = computed<A26Page[]>(() => {
   const ow = u.oldWorks
 
   out.push(P({ id: 'me-overview', title: '概览', blocks: nn<A26Block>([
-    { ty: 'hero', lead: true, label: `${u.name} 今年活跃`, big: fmtInt(ad), unit: '天' },
+    { ty: 'hero', lead: true, av: u, label: `${u.name} 今年活跃`, big: fmtInt(ad), unit: '天' },
     dist && (beatTxt(u.beatDays)
       ? { ty: 'panel', lead: true, k: '活跃天数超过今年活跃用户的', v: beatTxt(u.beatDays), note: `全站中位数 ${fmtInt(dist.p50)} 天`, bg: PAL.green, fg: PAL.ink }
       : { ty: 'panel', lead: true, k: '全站活跃天数的中位数', v: fmtInt(dist.p50), u: '天', bg: PAL.green, fg: PAL.ink }),
@@ -741,12 +746,12 @@ const mePages = computed<A26Page[]>(() => {
   const favs = u.votes?.favAuthors || []
   const fans = a?.fans || []
   if (twin || favs.length || fans.length) {
-    const ties = (x: A26Tie[], from = 0) => x.slice(from).map((y, i) => ({ n: String(i + 1 + from), t: y.name, to: `/user/${y.wid}`, v: `${y.n} 篇` }))
+    const ties = (x: A26Tie[], from = 0) => x.slice(from).map((y, i) => ({ n: String(i + 1 + from), t: y.name, av: y, to: `/user/${y.wid}`, v: `${y.n} 篇` }))
     const head: A26Block = twin
-      ? { ty: 'hero', lead: true, label: '投票最像你的人', big: twin.name, text: true, to: `/user/${twin.wid}`, sub: `你们都 +1 过的作品有 ${fmtInt(twin.n)} 篇。` }
+      ? { ty: 'hero', lead: true, label: '投票最像你的人', av: twin, big: twin.name, text: true, to: `/user/${twin.wid}`, sub: `你们都 +1 过的作品有 ${fmtInt(twin.n)} 篇。` }
       : favs[0]
-        ? { ty: 'hero', lead: true, label: '你 +1 最多的作者', big: favs[0].name, text: true, to: `/user/${favs[0].wid}`, sub: `今年 +1 了 ${fmtInt(favs[0].n)} 篇作品。` }
-        : { ty: 'hero', lead: true, label: '给你 +1 最多的人', big: fans[0]!.name, text: true, to: `/user/${fans[0]!.wid}`, sub: `今年 +1 了你的 ${fmtInt(fans[0]!.n)} 篇作品。` }
+        ? { ty: 'hero', lead: true, label: '你 +1 最多的作者', av: favs[0], big: favs[0].name, text: true, to: `/user/${favs[0].wid}`, sub: `今年 +1 了 ${fmtInt(favs[0].n)} 篇作品。` }
+        : { ty: 'hero', lead: true, label: '给你 +1 最多的人', av: fans[0], big: fans[0]!.name, text: true, to: `/user/${fans[0]!.wid}`, sub: `今年 +1 了你的 ${fmtInt(fans[0]!.n)} 篇作品。` }
     const cells = nn([
       favs.length > (twin ? 0 : 1) && { text: twin ? '你 +1 最多的作者' : '其次', items: ties(favs, twin ? 0 : 1) },
       fans.length > (twin || favs.length ? 0 : 1) && { text: twin || favs.length ? '给你 +1 最多的人' : '其次', items: ties(fans, twin || favs.length ? 0 : 1) }
@@ -768,7 +773,7 @@ const mePages = computed<A26Page[]>(() => {
       { ty: 'h', text: `你最常在${hourPhrase(f.peakHour)}发帖` },
       { ty: 'vbars', items: hrs.map((n, i) => ({ v: n, c: i === f.peakHour ? PAL.ink : PAL.yellow })), tagAt: f.peakHour, tag: `全站此时 ${fmtInt(hrs[f.peakHour])} 条`, labels: hrs.map((_, i) => (i === 0 ? '0 点' : [6, 12, 18, 23].includes(i) ? String(i) : '')) },
       f.talk?.length && { ty: 'h', text: '你回复最多的人' },
-      f.talk?.length && { ty: 'list', items: f.talk.map((x, i) => ({ n: String(i + 1), t: x.name, to: `/user/${x.wid}`, v: `${fmtInt(x.n)} 次` })) }
+      f.talk?.length && { ty: 'list', items: f.talk.map((x, i) => ({ n: String(i + 1), t: x.name, av: x, to: `/user/${x.wid}`, v: `${fmtInt(x.n)} 次` })) }
     ]) }))
   }
 
@@ -888,6 +893,14 @@ function cardData(u: A26User): A26CardData {
   }
 }
 
+/** 头像和页面同源，画进 canvas 后仍能导出；取不到就不画 */
+async function loadAvatar(wid: number) {
+  const img = new Image()
+  img.src = `/api/avatar/${wid}`
+  const ok = await Promise.race([img.decode().then(() => true, () => false), new Promise<boolean>(res => setTimeout(res, 4000, false))])
+  return ok ? img : null
+}
+
 async function buildCard() {
   const u = me.value
   const seq = ++cardSeq
@@ -902,6 +915,8 @@ async function buildCard() {
   cv.height = A26_CARD_H
   const ctx = cv.getContext('2d')
   if (!ctx || seq !== cardSeq) return
+  data.avatar = await loadAvatar(u.wid)
+  if (seq !== cardSeq) return
   drawAnnual2026Card(ctx, data)
   const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'))
   if (!blob || seq !== cardSeq) return

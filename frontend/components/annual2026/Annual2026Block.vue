@@ -2,7 +2,8 @@
   <div class="blk" :class="`t-${b.ty}`">
     <!-- 主数字：一句话引出大数字 -->
     <template v-if="b.ty === 'hero'">
-      <p class="hero-k">{{ b.label }}</p>
+      <p class="hero-k"><Annual2026People v-if="b.av && !b.text" :people="[b.av]" :size="30" />{{ b.label }}</p>
+      <p v-if="b.av && b.text" class="hero-av"><Annual2026People :people="[b.av]" :size="76" /></p>
       <p v-if="b.big" class="hero-v">
         <NuxtLink v-if="b.to" :to="b.to" target="_blank" class="big" :class="b.text ? 'txt' : 'num'" :style="b.text ? { '--len': textLen(b.big) } : undefined">{{ b.big }}</NuxtLink>
         <span v-else class="big" :class="b.text ? 'txt' : 'num'" :style="b.text ? { '--len': textLen(b.big) } : undefined">{{ b.big }}</span><span v-if="b.unit" class="unit">{{ b.unit }}</span><span v-if="b.chip" class="chip num">{{ b.chip }}</span>
@@ -10,6 +11,7 @@
       <p v-if="b.sub" class="hero-sub">
         <template v-for="(seg, i) in subSegs" :key="i"><mark v-if="seg.m" :style="{ background: b.markBg }">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template></template>
       </p>
+      <p v-if="b.by" class="hero-by"><Annual2026People :people="b.by" :size="32" />{{ b.by.map(p => p.name).join('、') }}</p>
     </template>
 
     <div v-else-if="b.ty === 'h'" class="h">
@@ -131,9 +133,10 @@
       <li v-for="(r, i) in b.items" :key="i">
         <span v-if="r.n" class="ls-n num">{{ r.n }}</span>
         <i v-if="r.c" class="ls-dot" :style="{ background: r.c }" />
+        <Annual2026People v-if="r.av" :people="[r.av]" :size="36" />
         <span class="ls-t">
           <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
-          <small v-if="r.s"><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
+          <small v-if="r.s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
         </span>
         <span class="ls-v num">{{ r.v }}</span>
       </li>
@@ -147,9 +150,10 @@
           <li v-for="(r, i) in c.items" :key="i">
             <span v-if="r.n" class="ls-n num">{{ r.n }}</span>
             <i v-if="r.c" class="ls-dot" :style="{ background: r.c }" />
+            <Annual2026People v-if="r.av" :people="[r.av]" :size="36" />
             <span class="ls-t">
               <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
-              <small v-if="r.s"><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
+              <small v-if="r.s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></small>
             </span>
             <span class="ls-v num">{{ r.v }}</span>
           </li>
@@ -167,7 +171,7 @@
             <NuxtLink v-if="r.to" :to="r.to" target="_blank">{{ r.t }}</NuxtLink><span v-else>{{ r.t }}</span>
             <b v-if="r.v" class="num">{{ r.v }}</b>
           </p>
-          <p v-if="r.s" class="vt-s"><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></p>
+          <p v-if="r.s" class="vt-s"><Annual2026People v-if="r.by" :people="r.by" /><NuxtLink v-if="r.sTo" :to="r.sTo" target="_blank">{{ r.s }}</NuxtLink><template v-else>{{ r.s }}</template></p>
           <p v-if="r.x" class="vt-x"><span>{{ r.x.k }}</span><NuxtLink :to="r.x.to" target="_blank">{{ r.x.t }}</NuxtLink><b class="num">{{ r.x.v }}</b></p>
         </div>
       </li>
@@ -177,7 +181,7 @@
     <div v-else-if="b.ty === 'quotes'" class="qt">
       <figure v-for="q in b.items" :key="q.to">
         <blockquote>{{ q.q }}</blockquote>
-        <figcaption><NuxtLink :to="q.to" target="_blank">{{ q.t }}</NuxtLink><span>{{ q.s }}</span></figcaption>
+        <figcaption><NuxtLink :to="q.to" target="_blank">{{ q.t }}</NuxtLink><span><Annual2026People v-if="q.by" :people="q.by" />{{ q.s }}</span></figcaption>
       </figure>
     </div>
 
@@ -207,7 +211,7 @@
     <div v-else-if="b.ty === 'gallery'" class="ga">
       <figure v-for="g in b.items" :key="g.src">
         <NuxtLink :to="g.to" target="_blank"><img :src="g.src" :width="g.w" :height="g.h" :alt="g.t" loading="lazy" decoding="async"></NuxtLink>
-        <figcaption><NuxtLink :to="g.to" target="_blank">{{ g.t }}</NuxtLink><span>{{ g.s }}</span></figcaption>
+        <figcaption><NuxtLink :to="g.to" target="_blank">{{ g.t }}</NuxtLink><span><Annual2026People v-if="g.by" :people="g.by" :size="18" />{{ g.s }}</span></figcaption>
       </figure>
     </div>
 
@@ -217,7 +221,7 @@
         <span class="fe-k">{{ f.k }}</span>
         <span class="fe-v num">{{ f.v }}<small>{{ f.u }}</small></span>
         <span class="fe-t">{{ f.t }}</span>
-        <span v-if="f.s" class="fe-s">{{ f.s }}</span>
+        <span v-if="f.s" class="fe-s"><Annual2026People v-if="f.by" :people="f.by" />{{ f.s }}</span>
       </NuxtLink>
     </div>
 
@@ -225,7 +229,7 @@
     <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :style="{ background: b.bg, color: b.fg }">
       <span class="po-k">{{ b.k }}</span>
       <span class="po-t" :style="{ '--len': textLen(b.t) }">{{ b.t }}</span>
-      <span class="po-f"><span>{{ b.s }}</span><b class="num">{{ b.v }}</b></span>
+      <span class="po-f"><span class="po-s"><Annual2026People v-if="b.by" :people="b.by" :size="34" />{{ b.s }}</span><b class="num">{{ b.v }}</b></span>
     </NuxtLink>
 
     <div v-else-if="b.ty === 'words'" class="wd">
@@ -551,7 +555,11 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .ls-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ls-t > a, .ls-t > span { font-family: var(--a26-disp); font-size: 15px; font-weight: 900; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .ls-t > a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.ls-t small { font-size: 12px; font-weight: 700; opacity: .7; }
+.ls-t small { font-size: 12px; font-weight: 700; color: color-mix(in srgb, currentColor 72%, transparent); }
+.ls-t small .pp, .vt-s .pp, .qt figcaption .pp, .ga figcaption .pp, .fe-s .pp { margin-right: 6px; }
+.hero-k .pp { margin-right: 8px; }
+.hero-av { margin: 14px 0 2px; }
+.hero-by { margin: 14px 0 0; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; }
 /* 小字里的链接（作品名）比普通小字醒目一档 */
 .ls-t small a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ls-v { font-weight: 900; font-size: 18px; white-space: nowrap; }
@@ -570,7 +578,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .vt a { color: inherit; text-decoration: none; }
 .vt a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .vt-t b { flex: none; font-size: 19px; }
-.vt-s { margin: 1px 0 0; font-size: 13px; font-weight: 700; opacity: .72; }
+.vt-s { margin: 1px 0 0; font-size: 13px; font-weight: 700; color: color-mix(in srgb, currentColor 72%, transparent); }
 .vt .vt-s a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .vt-x { margin: 9px 0 0; padding: 9px 13px; display: flex; align-items: baseline; gap: 10px; border-radius: 10px; background: color-mix(in srgb, currentColor 9%, transparent); font-size: 13px; font-weight: 700; }
 .vt-x span { flex: none; opacity: .7; }
@@ -584,7 +592,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .qt blockquote { margin: 0; font-family: var(--a26-disp); font-size: 25px; font-weight: 900; line-height: 1.4; text-wrap: balance; }
 .qt figcaption { margin-top: 14px; display: flex; flex-wrap: wrap; column-gap: 10px; font-size: 13px; font-weight: 700; }
 .qt figcaption a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.qt figcaption span { opacity: .65; }
+.qt figcaption > span { color: color-mix(in srgb, currentColor 66%, transparent); }
 
 /* 面积图 */
 .tr { position: relative; aspect-ratio: 100 / 112; margin: -2px; }
@@ -616,7 +624,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .ga figcaption { margin-top: 7px; font-size: 12px; font-weight: 700; line-height: 1.4; }
 .ga figcaption a { display: block; color: inherit; text-decoration: none; font-family: var(--a26-disp); font-size: 13px; font-weight: 900; overflow-wrap: anywhere; }
 .ga figcaption a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.ga figcaption span { opacity: .7; }
+.ga figcaption > span { color: color-mix(in srgb, currentColor 72%, transparent); }
 
 /* 特色作品 */
 .fe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -628,7 +636,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .fe-v small { margin-left: 4px; font-family: var(--a26-disp); font-size: 15px; letter-spacing: 0; }
 .fe-t { margin-top: auto; font-family: var(--a26-disp); font-size: 16px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; }
 .fe > a:hover .fe-t { text-decoration: underline; text-underline-offset: 3px; }
-.fe-s { margin-top: 2px; font-size: 12px; font-weight: 700; opacity: .7; overflow-wrap: anywhere; }
+.fe-s { margin-top: 2px; font-size: 12px; font-weight: 700; color: color-mix(in srgb, currentColor 72%, transparent); overflow-wrap: anywhere; }
 
 /* 单篇海报 */
 .po { display: flex; flex-direction: column; min-height: 230px; box-sizing: border-box; padding: 18px 20px; border-radius: 18px; text-decoration: none; container-type: inline-size; }
@@ -636,6 +644,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .po-t { margin: 12px 0 24px; font-family: var(--a26-disp); font-size: clamp(27px, calc(100cqw / var(--len)), 76px); font-weight: 900; line-height: 1.16; overflow-wrap: anywhere; text-wrap: balance; }
 .po:hover .po-t { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .po-f { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; font-size: 14px; font-weight: 700; }
+.po-s { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .po-f b { font-size: 44px; font-weight: 900; line-height: 1; letter-spacing: -.03em; }
 
 /* 并排排行 */
