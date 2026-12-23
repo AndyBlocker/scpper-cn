@@ -37,6 +37,7 @@
     "cleanup:tracking": "node --import tsx/esm src/cli/index.ts tracking-retention",
     "check:tracking": "node --import tsx/esm scripts/check-tracking-health.ts",
     "check:vote-integrity": "node --import tsx/esm scripts/check-vote-integrity.ts",
+    "test:version-rules": "node --import tsx/esm --test tests/versionRules.test.ts",
     "test:wikidot-binding": "node --import tsx/esm --test tests/WikidotBindingVerifyJob.test.ts",
     "vote-resync-audit": "node --import tsx/esm src/cli/index.ts vote-resync-audit",
     "vote-tz-dup-cleanup": "node --import tsx/esm src/cli/index.ts vote-tz-dup-cleanup",
