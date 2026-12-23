@@ -160,7 +160,7 @@ import furnitureNote from '~/assets/annual2026/furniture-note.webp'
 
 definePageMeta({ layout: 'blank' })
 useHead({
-  title: '2026 年度总结（预览）',
+  title: '2026 年度总结',
   meta: [{ name: 'description', content: 'SCP 中文站 2026 年度数据：各类作品、年度高分、竞赛、翻译、投票、新用户与讨论区，以及个人数据。' }]
 })
 
