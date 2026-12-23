@@ -1030,12 +1030,30 @@ function fit(el: HTMLElement) {
   if (!open) set('--st', Math.min(0, H - full * z))
 }
 const fitEls = () => Array.from(deckRef.value?.querySelectorAll<HTMLElement>(FIT_SEL) || [])
-const fitAll = () => fitEls().forEach(fit)
+/** 布局要变之前记下读者眼前的元素，变完放回原位（旧版 Safari 没有滚动锚定）。横坐标取偏右，避开吸顶的左栏 */
+function holdPlace() {
+  const deck = deckRef.value
+  if (!deck || deck.scrollTop < 1) return () => {}
+  const el = document.elementFromPoint(window.innerWidth * 0.75, window.innerHeight * 0.4)
+  if (!el || el === deck || !deck.contains(el)) return () => {}
+  const marks = [el, el.closest('[data-slide]')].map(e => ({ e, y: e?.getBoundingClientRect().top || 0 }))
+  return () => {
+    const m = marks.find(x => x.e?.isConnected) // 内容整块换掉时（结尾页），按所在的那一页对齐
+    const d = m ? m.e!.getBoundingClientRect().top - m.y : 0
+    if (Math.abs(d) > 1) deck.scrollTop += d
+  }
+}
+function fitMany(els: HTMLElement[]) {
+  const back = holdPlace()
+  els.forEach(fit)
+  back()
+}
+const fitAll = () => fitMany(fitEls())
 function onFitResize() { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitAll) }
 async function watchFit() {
   await nextTick()
   fitRo?.disconnect()
-  fitRo = new ResizeObserver(es => requestAnimationFrame(() => es.forEach(e => fit(e.target as HTMLElement))))
+  fitRo = new ResizeObserver(es => requestAnimationFrame(() => fitMany(es.map(e => e.target as HTMLElement))))
   fitEls().forEach(el => fitRo!.observe(el))
 }
 watch([me, () => !!site.value], () => { if (import.meta.client) watchFit() })
@@ -1043,6 +1061,8 @@ onMounted(() => { watchFit(); window.addEventListener('resize', onFitResize, { p
 onBeforeUnmount(() => { fitRo?.disconnect(); cancelAnimationFrame(fitRaf); window.removeEventListener('resize', onFitResize) })
 
 // ---------- 翻页与定位 ----------
+// 读者动过就不再按 # 定位。慢设备上读者会比页面脚本先动，所以放在页面开头就开始听
+useHead({ script: [{ key: 'a26-moved', innerHTML: "['wheel','touchmove','keydown','pointerdown'].forEach(function(e){addEventListener(e,function(){window.__a26Moved=1},{once:true,passive:true,capture:true})})" }] })
 const deckRef = ref<HTMLElement | null>(null)
 const active = ref(0)
 const indexOpen = ref(false)
@@ -1101,8 +1121,11 @@ async function loadUser(wid: number) {
   try {
     const data = await ($bff as any)(`/annual-summary/2026/users/${wid}.json`, { query: { v: site.value?.build || site.value?.asOf } }) as A26User
     if (seq !== userSeq) return
+    const back = holdPlace()
     me.value = data
     noRecord.value = false
+    await nextTick()
+    back() // 个人页插在结尾页前面
     const url = new URL(window.location.href)
     url.searchParams.set('u', String(wid))
     window.history.replaceState(window.history.state, '', url.toString())
@@ -1172,24 +1195,19 @@ onMounted(async () => {
   deckRef.value?.focus({ preventScroll: true }) // 让上下键、空格直接滚动页面
   const u = new URL(window.location.href).searchParams.get('u')
   const hash = window.location.hash.slice(1)
+  const moved = () => !!(window as any).__a26Moved
   const jump = () => {
-    const deck = deckRef.value
     const el = hash && document.getElementById(hash)
-    // 浏览器自己会先滚到 #；慢设备上脚本来得晚，读者已经滑开就不再拉回去
-    const still = !deck?.scrollTop || (!!el && Math.abs(deck.scrollTop - el.offsetTop) < 120)
-    fitAll() // 先定好各页高度再定位
-    if (el && deck && still) deck.scrollTop = el.offsetTop
-    return !!el
+    if (el && deckRef.value && !moved()) deckRef.value.scrollTop = el.offsetTop
   }
-  const jumped = jump()
+  fitAll() // 先定好各页高度再定位
+  jump()
   if (u && /^\d+$/.test(u)) await loadUser(Number(u)) // 嵌在 Wikidot 里时由 ListUsers 填进来
   else if (myWid.value) await loadUser(myWid.value) // 直接打开时用 SCPPER 账号绑定的 Wikidot 用户
   else fetchCurrentUser().catch(() => {}) // 这一页没有公共页眉，登录信息要自己取；取到后由上面的 watch 加载
-  // 个人页要等数据到了才有；这时读者已经开始滑动就不再跳
-  if (hash && !jumped) {
-    await nextTick()
-    if (!deckRef.value?.scrollTop) jump()
-  }
+  // 个人页要等数据到了才有，再定位一次
+  await nextTick()
+  jump()
 })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onScroll) })
 </script>
