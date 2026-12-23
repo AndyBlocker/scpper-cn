@@ -192,6 +192,8 @@ const byline = (w: { authors: A26Person[]; na?: number }, tail = ''): { s: strin
   const names = w.authors.map(a => keep(a.name)).join('、') + (w.na ? `\u00A0等 ${w.na} 人` : '')
   return { s: names + (tail ? `${names ? '\u00A0· ' : ''}${keep(tail)}` : ''), by: w.authors }
 }
+/** 代表作的一行 */
+const repRow = (w: A26Work) => ({ n: '', t: w.title, t2: w.sub, to: `/page/${w.wid}`, ...byline(w), v: signed(w.rating) })
 /** 提到别人的页面时：标题、副标题、作者、年份 */
 const refRow = (r: A26Ref, tail = `${r.year} 年`) => ({ t: r.title, t2: r.sub, to: `/page/${r.wid}`, ...byline(r, `${tail}${r.kind === 'translation' ? '\u00A0· 翻译' : ''}`) })
 const kindLabel = (k: string) => (k === 'original' ? '原创' : k === 'translation' ? '翻译' : k)
@@ -430,8 +432,8 @@ const sitePages = computed<A26Page[]>(() => {
   }
 
   if (ft?.photos?.length) {
-    const ic = s.imageColors
-    Work({ id: 'photos', title: '配图', bg: PAL.ink, fg: PAL.white, wide: true, open: ic && { ty: 'blocks', bg: PAL.ink, fg: PAL.white, head: { k: '今年新作的', v: '配图主色', txt: true }, blocks: [{ ty: 'swatches', ...ic }] }, blocks: [
+    Work({ id: 'photos', title: '配图', bg: PAL.ink, fg: PAL.white, wide: true, blocks: [
+      { ty: 'hero', lead: true, label: '今年原创作品里的', big: '配图', text: true },
       { ty: 'photos', items: ft.photos.filter(g => !monthShown.has(g.wid) && !featShown.has(g.wid) && !trendShown.has(g.asset)).map(g => ({ src: pic([g.asset, g.w, g.h])!, w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}`, ...byline(g) })) }
     ] })
   }
@@ -498,13 +500,14 @@ const sitePages = computed<A26Page[]>(() => {
   const kw = s.kw
   const w0 = kw?.works.wall[0]
   if (kw && w0) {
-    const sd = s.sound?.word === w0[0] ? s.sound : undefined
-    Work({ id: 'kw-works', title: '作品关键词', bg: PAL.yellow, lc: on(PAL.sky), open: sd && { ty: 'wave', bg: PAL.ink, fg: PAL.white, sound: sd, head: { k: '今年原创作品里最常见的词', v: w0[0], txt: true, s: `在 ${fmtInt(w0[2])} 篇作品里出现了 ${fmtInt(w0[1])} 次` } }, blocks: nn<A26Block>([
-      sd && { ty: 'h', lead: true, text: `“${w0[0]}”最多的作品`, note: '出现次数' },
-      sd && { ty: 'list', lead: true, items: sd.top.map((w, i) => ({ n: String(i + 1), t: w.title, t2: w.sub, to: `/page/${w.wid}`, ...byline(w), v: fmtInt(w.n) })) },
-      !sd && { ty: 'hero', lead: true, label: '今年原创作品里最常见的词', big: w0[0], text: true, sub: `在 ${fmtInt(w0[2])} 篇作品里出现了 ${fmtInt(w0[1])} 次。` },
-      { ty: 'h', text: '高频词', note: '出现次数' },
-      { ty: 'wall', items: kw.works.wall.slice(sd ? 1 : 0, 26).map(([k, n]) => ({ k, n })) },
+    const kc = s.kwic?.word === w0[0] && s.kwic.lines.length >= 6 ? s.kwic : undefined
+    const wr = s.reps?.words || []
+    Work({ id: 'kw-works', title: '作品关键词', bg: PAL.yellow, lc: on(PAL.sky), open: kc && { ty: 'kwic', bg: PAL.navy, fg: PAL.white, kwic: kc, head: { k: '今年原创作品里最常见的词', v: w0[0], txt: true, s: `在 ${fmtInt(w0[2])} 篇作品里出现了 ${fmtInt(w0[1])} 次` } }, blocks: nn<A26Block>([
+      !kc && { ty: 'hero', lead: true, label: '今年原创作品里最常见的词', big: w0[0], text: true, sub: `在 ${fmtInt(w0[2])} 篇作品里出现了 ${fmtInt(w0[1])} 次。` },
+      { ty: 'h', lead: true, text: '高频词', note: '出现次数' },
+      { ty: 'wall', lead: true, items: kw.works.wall.slice(0, 25).map(([k, n]) => ({ k, n })) },
+      wr.length > 0 && { ty: 'h', text: '代表作' },
+      wr.length > 0 && { ty: 'reps', items: wr.map(x => ({ k: x.k, works: x.works.map(repRow) })) },
       { ty: 'h', text: '各类作品的特色词' },
       { ty: 'kwrows', items: kw.works.cats.filter(c => c.words.length >= 3).map(c => ({ k: CAT_SHORT[c.cat] || c.cat, c: CAT_COLORS[c.cat] || PAL.gray, words: c.words.slice(0, 7).map(w => w[0]) })) }
     ]) })
@@ -528,7 +531,12 @@ const sitePages = computed<A26Page[]>(() => {
       { ty: 'decades', items: iw.years, hi: [y20[0], y21[0], 2026, yf[0]] }
     ]) })
     const z0 = iw.zoo[0]!
-    Work({ id: 'animals', title: '动物', bg: PAL.green, blocks: [], open: { ty: 'blocks', bg: PAL.green, fg: PAL.ink, head: { k: '原创作品里写到最多的动物', v: z0[1], txt: true, s: `${fmtInt(z0[2])} 篇作品写到` }, blocks: [{ ty: 'zoo', items: iw.zoo.slice(0, 18) }] } })
+    const icon = new Map(iw.zoo.map(z => [z[1], z[0]]))
+    const ar = s.reps?.animals || []
+    Work({ id: 'animals', title: '动物', bg: PAL.green, wide: true, blocks: ar.length ? [
+      { ty: 'h', text: '代表作' },
+      { ty: 'reps', items: ar.map(x => ({ k: x.k, icon: icon.get(x.k), works: x.works.map(repRow) })) }
+    ] : [], open: { ty: 'blocks', bg: PAL.green, fg: PAL.ink, head: { k: '原创作品里写到最多的动物', v: z0[1], txt: true, s: `${fmtInt(z0[2])} 篇作品写到` }, blocks: [{ ty: 'zoo', items: iw.zoo.slice(0, 18) }] } })
   }
 
   // 流行词：照片开场，人物和地点用卡片，流行语用原句

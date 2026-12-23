@@ -1,7 +1,6 @@
 """关系与占比类图形的数据：两张桑葚图（投票者 → 页面年份、新用户 → 做过什么 → 活跃天数）、作品里的颜色 / 钟点 / 年份 / 动物、
 合著关系图、高分作品的涨分曲线、配图主色。由 gen_annual2026.py 调用。"""
 import collections
-import colorsys
 import itertools
 import math
 import os
@@ -9,7 +8,6 @@ import re
 import numpy as np
 import pandas as pd
 from common import *  # noqa
-from images import IMG_ROOT
 
 START = pd.Timestamp('2026-01-01')
 DAY = pd.Timedelta(days=1)
@@ -240,28 +238,6 @@ def curves(p, v, live, work_row, top=5, step=3):
         s = dl.groupby((y.d - START).dt.days.clip(lower=a)).sum().cumsum().reindex(range(a, end + 1)).ffill().fillna(0)
         out.append({'from': a, 'step': step, 's': [int(x) for x in s.iloc[::step]] + ([int(s.iloc[-1])] if (len(s) - 1) % step else []), **work_row(r)})
     return out
-
-
-def image_colors(live, picked):
-    """每篇作品那张配图的主色，按色相排好：[颜色, 页面, 标题]"""
-    from PIL import Image
-    path = pd.read_csv(os.path.join(DS, 'images.csv.gz')).drop_duplicates('asset').set_index('asset').path
-    rows = []
-    for r in live.itertuples():
-        if r.page_id not in picked: continue
-        f = os.path.join(IMG_ROOT, os.path.splitext(str(path[picked[r.page_id][0]]))[0] + '-low.webp')
-        with Image.open(f) as im:
-            im.thumbnail((40, 40)); px = np.asarray(im.convert('RGB')).reshape(-1, 3) / 255
-        sat = px.max(1) - px.min(1)
-        key = (px * 5).astype(int) @ np.array([36, 6, 1])
-        w = np.bincount(key, weights=.12 + sat, minlength=300)
-        c = px[key == w.argmax()].mean(0)
-        hh, l, s = colorsys.rgb_to_hls(*c)
-        gray = (c.max() - c.min()) < .11
-        rows.append((gray, hh if not gray else 0, l, '%02X%02X%02X' % tuple(int(round(x * 255)) for x in c), int(r.wid), r.title))
-    col = sorted([x for x in rows if not x[0]], key=lambda x: x[1]); gr = sorted([x for x in rows if x[0]], key=lambda x: x[2])
-    print('image colors', len(col), len(gr))
-    return dict(color=[[x[3], x[4], x[5]] for x in col], gray=[[x[3], x[4], x[5]] for x in gr])
 
 
 def object_class(g):

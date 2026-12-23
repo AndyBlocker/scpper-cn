@@ -1,4 +1,4 @@
-"""开场图用的明细：SCP-CN 编号格、“声音”声波、链接关系图、竞赛海报与起止日期、流行词卡片。由 gen_annual2026.py 调用。"""
+"""开场图用的明细：SCP-CN 编号格、最常见词的原句、代表作、链接关系图、竞赛海报与起止日期、流行词卡片。由 gen_annual2026.py 调用。"""
 import collections
 import math
 import os
@@ -22,18 +22,41 @@ def slot_grid(p, start, who):
     return [[int(r.no), int(r.wid), int(r.rating or 0), int(r.y == 2026), who(r.creators)] for r in s.itertuples()]
 
 
-def sound(live, word, who, work_row):
-    """word 在每篇原创里的出现次数，按发布时间排：[月, 次数, 页面, 类别序号, 标题, 作者]；口径与作品关键词一致"""
-    import keywords as K
-    K.OUT = os.path.join(OUT, 'kw')
-    w = K.load_works('works')
-    n = {int(a): t.count(word) if isinstance(t, (list, tuple)) else collections.Counter(t)[word] for a, t in zip(w.page_id, w.tok)}
-    g = live[live.original].assign(n=lambda d: d.page_id.map(n).fillna(0).astype(int))
-    g = g[g.n > 0].sort_values(['pub_local', 'page_id'])
-    rows = [[int(r.pub_local.month), int(r.n), int(r.wid), CAT_IDX[r.cat], r.title, who(r.creators)] for r in g.itertuples()]
-    top = [dict(n=int(r.n), **work_row(r)) for r in g.sort_values(['n', 'rating'], ascending=False).head(6).itertuples()]
-    print('sound', word, len(rows), sum(x[1] for x in rows))
-    return dict(word=word, works=rows, top=top)
+def works_txt(live):
+    t = pd.read_csv(os.path.join(DS, 'works_text.csv.gz'), usecols=['page_id', 'txt'])
+    t = t[t.page_id.isin(set(live.page_id))]
+    return {int(i): re.sub(r'\s+', '', x) for i, x in zip(t.page_id, t.txt.fillna(''))}
+
+
+def kwic(live, txt, word, picks, work_row):
+    """开场的原句：人工挑选，逐字核对原文，拆成“词的前面 / 后面”两段。最常见的词换了就不出，需要重新挑"""
+    if picks['word'] != word:
+        print('kwic: 最常见的词变成', word, '，picks.json 里的原句要重挑'); return None
+    rows = {int(r.wid): r for r in live[live.original].itertuples()}
+    out = []
+    for wid, q in picks['lines']:
+        r = rows.get(wid)
+        if r is None or q.count(word) != 1 or q not in txt.get(r.page_id, ''):
+            print('kwic dropped', wid, q); continue
+        a, b = q.split(word)
+        out.append(dict(a=a, b=b, **work_row(r)))
+    out.sort(key=lambda x: -x['rating'])
+    print('kwic', word, len(out))
+    return dict(word=word, lines=out)
+
+
+def reps(live, txt, picks, test, work_row):
+    """每个词（或动物）的 2–3 篇代表作：高分原创里人工挑选、看过上下文，按现在的分数排"""
+    rows = {int(r.wid): r for r in live[live.original].itertuples()}
+    out = []
+    for k, wids in picks.items():
+        ok = [rows[w] for w in wids if w in rows and re.search(test(k), txt.get(rows[w].page_id, ''))]
+        if len(ok) < len(wids):
+            print('reps dropped', k, set(wids) - {int(r.wid) for r in ok})
+        if ok:
+            out.append(dict(k=k, works=[work_row(r) for r in sorted(ok, key=lambda r: -r.rating)]))
+    print('reps', [(x['k'], [w['rating'] for w in x['works']]) for x in out])
+    return out
 
 
 def label(slug, title):

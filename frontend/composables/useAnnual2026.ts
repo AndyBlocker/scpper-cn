@@ -3,6 +3,7 @@
 
 export type Pair = [number, number]
 
+export interface A26Rep { k: string; works: A26Work[] }
 export interface A26Site {
   v: number
   year: number
@@ -65,14 +66,16 @@ export interface A26Site {
   slots?: [number, number, number, number, string][]
   slotSubs?: Record<string, string>
   /** 某个词在每篇原创里出现的次数，按发布时间排：[月, 次数, 页面, 类别序号, 标题, 作者] */
-  sound?: { word: string; works: [number, number, number, number, string, string][]; top: (A26Work & { n: number })[] }
+  /** 最常见的词在作品里的原句，a / b 是词的前后两段 */
+  kwic?: { word: string; lines: (A26Work & { a: string; b: string })[] }
+  /** 动物、关键词的代表作 */
+  reps?: { animals: A26Rep[]; words: A26Rep[] }
   links?: A26Links
   inWorks?: A26InWorks
   coauthors?: A26Coauthors
   /** 分数最高的几篇原创今年的分数：from 是发布日（1 月 1 日 = 0），每 step 天一个点，最后一个点是截止日 */
   curves?: (A26Work & { from: number; step: number; s: number[] })[]
   /** 每篇作品配图的主色 [颜色, 页面, 标题]：color 按色相排，gray 是黑白灰 */
-  imageColors?: { color: [string, number, string][]; gray: [string, number, string][] }
   trending?: A26Trending
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
 }
@@ -355,7 +358,7 @@ export type A26ChartBlock =
   | { ty: 'rings'; items: Share[] }
   | { ty: 'decades'; items: Pair[]; hi: number[] }
   | { ty: 'zoo'; items: [string, string, number][] }
-  | { ty: 'swatches'; color: [string, number, string][]; gray: [string, number, string][] }
+  | { ty: 'reps'; items: { k: string; icon?: string; works: A26Row[] }[] }
 
 // ---------- 开场图：一页最前面的通栏大图，见 Annual2026Open ----------
 export interface A26Head { k?: string; v: string; u?: string; txt?: boolean; s?: string; by?: A26Person[] }
@@ -370,7 +373,7 @@ export type A26Open = { bg: string; fg: string; head?: A26Head } & (
   | { ty: 'towers'; k: string; items: { t: string; to: string; v: string; n: number; by: A26Person[]; s: string; c: string }[] }
   | { ty: 'piles'; sets: number }
   | { ty: 'contests'; items: A26ContestCard[] }
-  | { ty: 'wave'; sound: NonNullable<A26Site['sound']> }
+  | { ty: 'kwic'; kwic: NonNullable<A26Site['kwic']> }
   | { ty: 'photo'; word: string; src: string; chip: string; credit: { t: string; to: string; s: string; by: A26Person[] }; strip: { src: string; t: string; to: string; s: string; by: A26Person[] }[] }
   | { ty: 'net'; net: A26Links }
   | { ty: 'sankey'; flow: A26Flow; names: string[][]; colors: string[][]; unit: string; heads?: string[]; facts?: { v: string; u: string; k: string }[] }

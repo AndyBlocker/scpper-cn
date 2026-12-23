@@ -110,11 +110,7 @@
     <li v-for="x in b.items" :key="x[1]" :style="{ '--s': Math.sqrt(x[2] / (b.items[0]?.[2] || 1)).toFixed(3) }"><i aria-hidden="true">{{ x[0] }}</i><span>{{ x[1] }}</span><b class="num">{{ x[2] }}</b></li>
   </ul>
 
-  <!-- 配图主色：先按色相排，每一小列再按明暗排，最后是黑白灰 -->
-  <div v-else-if="b.ty === 'swatches'" class="sw" data-tip>
-    <div @pointermove="onMove($event, swatch)" @pointerleave="onLeave" @click="onClick($event, swatch)"><i v-for="(c, i) in swatches" :key="i" :data-i="i" :style="{ background: `#${c[0]}` }" /></div>
-    <Annual2026Tip :tip="tip" />
-  </div>
+  <Annual2026Reps v-else-if="b.ty === 'reps'" :items="b.items" />
 </template>
 
 <script setup lang="ts">
@@ -234,19 +230,6 @@ const decades = computed(() => {
   const max = Math.max(1, ...m.values())
   return Array.from({ length: 15 }, (_, r) => ({ y: 1900 + r * 10, cells: Array.from({ length: 10 }, (_, c) => { const y = 1900 + r * 10 + c; const n = m.get(y) || 0; return { y, n, hi: b.hi.includes(y), d: Math.max(12, 100 * Math.sqrt(n / max)).toFixed(1) } }) }))
 })
-
-const SW = 24
-const swatches = computed(() => {
-  const b = props.b
-  if (b.ty !== 'swatches') return []
-  const lum = (h: string) => [0, 2, 4].reduce((a, i, j) => a + Number.parseInt(h.slice(i, i + 2), 16) * [.3, .59, .11][j]!, 0)
-  const part = (a: typeof b.color) => Array.from({ length: Math.ceil(a.length / SW) }, (_, i) => a.slice(i * SW, (i + 1) * SW).sort((p, q) => lum(q[0]) - lum(p[0]))).flat()
-  return [...part(b.color), ...part(b.gray)]
-})
-function swatch(ev: MouseEvent) {
-  const c = swatches.value[Number((ev.target as HTMLElement).dataset.i ?? -1)]
-  return c ? { t: c[2], s: `#${c[0]}`, to: `/page/${c[1]}` } : null
-}
 </script>
 
 <style scoped>
@@ -365,10 +348,6 @@ function swatch(ev: MouseEvent) {
 .zo span { font-family: var(--a26-disp); font-size: calc(12px + var(--s) * 9px); font-weight: 900; }
 .zo b { font-size: calc(12px + var(--s) * 9px); font-weight: 900; }
 
-.sw { position: relative; }
-.sw > div:first-child { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); }
-.sw i { aspect-ratio: 1; cursor: pointer; }
-.sw i:hover { outline: 2.5px solid #fff; z-index: 1; }
 
 @media (min-width: 960px) {
   .pi .i { font-size: 11.5px; }
@@ -391,6 +370,5 @@ function swatch(ev: MouseEvent) {
   .zo { gap: 22px 38px; }
   .zo i { font-size: calc(34px + var(--s) * 104px); }
   .zo span, .zo b { font-size: calc(15px + var(--s) * 13px); }
-  .sw > div:first-child { grid-template-columns: none; grid-template-rows: repeat(24, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 }
 </style>

@@ -23,7 +23,7 @@
     </div>
 
     <Annual2026Slots v-else-if="o.ty === 'slots'" :o="o" />
-    <Annual2026Wave v-else-if="o.ty === 'wave'" :sound="o.sound" />
+    <Annual2026Kwic v-else-if="o.ty === 'kwic'" :kwic="o.kwic" />
     <Annual2026Net v-else-if="o.ty === 'net'" :net="o.net" />
 
     <!-- 一句一条的色带 -->

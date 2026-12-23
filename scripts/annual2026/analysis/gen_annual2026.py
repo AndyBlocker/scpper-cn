@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from common import *  # noqa
 from images import avatar_wall, custom_avatars, pick_images
 from extras import site_extras, user_extras
-from visuals import links, slot_grid, sound, trending
+from visuals import kwic, links, reps, slot_grid, trending, works_txt
 from features import site_features
 import kw_case
 import scenes
@@ -200,12 +200,14 @@ _rows = {r.page_id: r for r in live26.itertuples()}
 row_of = lambda pid: work_row(_rows[pid]) if pid in _rows else None
 SITE['slots'] = slot_grid(p, SITE['extra']['slots']['start'], who)
 SITE['slotSubs'] = {str(x[0]): ALT[x[1]] for x in SITE['slots'] if x[1] in ALT}
-SITE['sound'] = sound(live26, KW_SITE['works']['wall'][0][0], who, work_row)
+_txt = works_txt(live26)
+SITE['kwic'] = kwic(live26, _txt, KW_SITE['works']['wall'][0][0], PICKS['kwic'], work_row)
+_animal = {scenes.ANIMAL_NAME[e]: yes for e, yes, _ in scenes.ANIMAL}
+SITE['reps'] = dict(animals=reps(live26, _txt, PICKS['reps']['animals'], _animal.__getitem__, work_row), words=reps(live26, _txt, PICKS['reps']['words'], str, work_row))
 SITE['links'] = links(p, live26, ref_row)
 SITE['inWorks'] = scenes.in_works(live26, who)
 SITE['coauthors'] = scenes.coauthors(live26, person_of, work_row)
 SITE['curves'] = scenes.curves(p, v, live26, work_row)
-SITE['imageColors'] = scenes.image_colors(live26, IMG)
 SITE['trending'] = trending(p, live26, PICKS['words'], work_row, row_of)
 # 每场竞赛分数最高的参赛作品
 _ce = ce[~ce.is_deleted].sort_values(['rating', 'page_id'], ascending=[False, True])
