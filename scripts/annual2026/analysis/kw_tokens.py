@@ -175,7 +175,7 @@ def halves(t, toks):
     out = {}
     for w, k in cnt.items():
         c = trim(grow(t, w)[0])
-        if c != w and w in c:
+        if c not in (w, w + '地', w + '得') and w in c:
             out[w] = (c, k)
     return out, cnt
 
@@ -250,20 +250,22 @@ def find_halves(hv):
             part[w] += k
             whole[w][c] += k
             docs[w, c] += 1
-    return {w: {c for c, k in whole[w].items() if len(c) <= 8 and (docs[w, c] > 1 or k >= 4)} for w, k in part.items() if k >= .6 * tot[w]}, docs
+    return {w: {c for c, k in whole[w].items() if len(c) <= 8 and c not in NOT_NAME and (docs[w, c] > 1 or k >= 4)} for w, k in part.items() if k >= .6 * tot[w]}, docs
 
 
 def mend(t, h, text, bad):
-    """t 是词 → 次数。半截词换成完整的词，对不上完整的词、又确实是半截的，去掉"""
+    """t 是词 → 次数。半截词换成完整的词。独立出现的、找不到完整的词的，照旧留着；只有音译的残片（利亚、沃夫）不留"""
     add = {}
     for w in t.keys() & bad.keys():
-        left = t[w]
-        for c in sorted(bad[w], key=len, reverse=True):
-            k = text.count(c) if left > 0 else 0
+        left, rest = t[w], text
+        for c in sorted(bad[w], key=lambda c: (-len(c), c)):   # 先长后短，数过的挖掉，短的不重复数
+            k = rest.count(c)
             if k:
+                rest = rest.replace(c, '\n')
+            if k > t.get(c, 0):          # 本来就切对的那些没有占用 w 的次数
                 add[c] = max(add.get(c, 0), k)
-                left -= k
-        if left <= 0 or w in h:
+                left -= k - t.get(c, 0)
+        if left <= 0 or w in h and all(x in CHARS['音译'] for x in w):
             del t[w]
         else:
             t[w] = left
@@ -299,7 +301,7 @@ def main(kind):
     pd.DataFrame(sorted(new.items(), key=lambda x: -x[1]), columns=['w', 'docs']).to_csv(os.path.join(OUT, f'kw_new_{kind}.csv'), index=False)
     names = [ln.split('\t')[0] for ln in open(os.path.join(OUT, 'kw_names.txt'), encoding='utf-8')]
     names = [w for w in names if w not in NOT_NAME] + [w for w in ADD if not jieba.dt.FREQ.get(w)]
-    new = {g: k for g, k in new.items() if g not in names}
+    new = {g: k for g, k in new.items() if g not in names and g not in NOT_NAME}
     # 审过的词也登记进词典。两字的人名不在词典里时靠模型逐句猜，同一个名字会时对时错，次数偏少
     ok = [w for w in OK if (jieba.dt.FREQ.get(w) or 0) < 200 and w not in new and w not in names]
     log('new words', len(new), 'names', len(names), 'ok', len(ok))

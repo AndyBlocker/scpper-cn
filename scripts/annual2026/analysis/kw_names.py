@@ -42,13 +42,13 @@ def _bi(ts):
 
 
 def _grow(rows):
-    out = set()
+    out = {}
     for i, t, xs in rows:
         for w, k in {grow(t, b2s(x), MIN) for x in xs}:
             w = strip(w)
             if k >= MIN and 3 <= len(w) <= 8 and sum(t.count(q + w) for q in COUNT) < .3 * k:
-                out.add((i, w, k))
-    return list(out)
+                out[i, w] = max(k, out.get((i, w), 0))   # “诗寇蒂”和“诗寇蒂的”剥完是同一个词，不能加两次
+    return [(i, w, k) for (i, w), k in out.items()]
 
 
 def _parts(cs):

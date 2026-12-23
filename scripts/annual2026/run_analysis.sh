@@ -3,6 +3,7 @@
 set -euo pipefail
 S=$(cd "$(dirname "$0")" && pwd); export A26_AS_OF=$1 A26_DS=$2; OUT=$3; mkdir -p "$OUT/logs"
 pids=()
+trap 'kill $(jobs -rp) 2>/dev/null || true' EXIT   # 中途失败时把后台的一起停掉，免得重跑时互相覆盖
 for m in site site2 verify checks user buzz; do
   mkdir -p "$OUT/part/$m"; rm -f "$OUT/part/$m/metrics.json"
   A26_OUT="$OUT/part/$m" OMP_NUM_THREADS=4 "${A26_PYTHON:-python3}" "$S/analysis/$m.py" > "$OUT/logs/$m.log" 2>&1 & pids+=($!)
