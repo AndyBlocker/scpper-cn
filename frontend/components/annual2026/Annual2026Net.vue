@@ -2,9 +2,9 @@
   <!-- 链接关系：大圆是被链接的作品，小点是链接它的新作；坐标在生成数据时算好，横屏和竖屏各一套 -->
   <div class="nt">
     <ul class="nt-lg">
-      <li><i class="big" />被链接的作品<small>数字是次数</small></li>
+      <li><i class="big" />被链接的作品</li>
       <li><i class="big n" />今年的新作</li>
-      <li><i />链接它们的新作<small>颜色代表类别</small></li>
+      <li><i />链接它们的新作</li>
     </ul>
     <div v-for="g in LAYOUTS" :key="g" class="nt-g" :class="g" :style="{ aspectRatio: `${net[g].w} / ${net[g].h}` }" data-tip>
       <svg :viewBox="`0 0 ${net[g].w} ${net[g].h}`" aria-hidden="true">
@@ -49,7 +49,6 @@ function node(i: number) {
 .nt-lg i { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(90deg, #5bbde6 50%, #f2c94c 50%); }
 .nt-lg i.big { width: 20px; height: 20px; background: #fff; }
 .nt-lg i.n { background: #f07b5a; }
-.nt-lg small { font-size: 12px; opacity: .7; }
 .nt-g { position: relative; container-type: inline-size; width: 100%; margin: 0 auto; }
 .nt-g.wide { display: none; }
 .nt-g svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

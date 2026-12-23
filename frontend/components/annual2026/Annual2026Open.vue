@@ -40,7 +40,7 @@
 
     <!-- 书架：一本是一篇，按发布时间从左到右排 -->
     <div v-else-if="o.ty === 'books'" class="bk">
-      <ul class="op-lg"><li v-for="l in o.legend" :key="l.k"><i :style="{ background: l.c }" />{{ l.k }}</li><li class="bk-n">{{ o.note }}</li></ul>
+      <ul class="op-lg"><li v-for="l in o.legend" :key="l.k"><i :style="{ background: l.c }" />{{ l.k }}</li></ul>
       <div class="bk-s">
         <template v-for="(b, i) in o.books" :key="b.to">
           <span v-if="i === 0 || o.books[i - 1]!.m !== b.m" class="bk-m"><b class="num">{{ b.m }}</b>月</span>
@@ -104,10 +104,7 @@
     </template>
 
     <Annual2026Coauthors v-else-if="o.ty === 'coauthors'" :net="o.net" />
-    <template v-else-if="o.ty === 'skyline'">
-      <p class="op-n"><i />一扇窗是一篇作品</p>
-      <Annual2026Skyline :hours="o.hours" />
-    </template>
+    <Annual2026Skyline v-else-if="o.ty === 'skyline'" :hours="o.hours" />
     <div v-else-if="o.ty === 'wheel'" class="wh"><Annual2026Chart :b="{ ty: 'pie', out: true, items: o.items }" /></div>
 
     <!-- 24 小时钟面：0 点朝上，越长发帖越多 -->
@@ -217,7 +214,6 @@ const clock = computed(() => {
 
 /* 书架 */
 .bk { --rh: 84px; --bw: 5px; --gap: 1.4px; padding: 20px var(--mx) 64px; }
-.bk-n { opacity: .75; }
 .bk-s { margin-top: 24px; display: flex; flex-wrap: wrap; align-items: flex-end; }
 .bk-s a { box-sizing: border-box; width: calc(var(--bw) + var(--gap)); height: calc(var(--rh) + 8px); margin-bottom: 14px; display: flex; align-items: flex-end; border-bottom: 8px solid #7A4A2B; }
 .bk-s i { display: block; width: var(--bw); border-radius: 1px 1px 0 0; transition: transform .15s; }
@@ -292,8 +288,6 @@ const clock = computed(() => {
 
 /* 天际线：上面是夜空，地平线附近按一天的时间变色 */
 .o-skyline { background: linear-gradient(to bottom, #0b1030 44%, rgba(11, 16, 48, .62) 74%, rgba(11, 16, 48, .06) 100%), linear-gradient(90deg, #0b1030 6%, #232c5c 17%, #b9785f 27%, #8fbdd8 41%, #b9dcec 51%, #8fbdd8 62%, #cf7557 76%, #4a3566 86%, #0b1030 97%) !important; }
-.o-skyline .op-n { padding: 18px var(--mx) 0; display: flex; align-items: center; gap: 8px; }
-.o-skyline .op-n i { width: 9px; height: 13px; background: #f2c94c; }
 
 /* 钟面 */
 .ck { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 18px var(--mx) 56px; }

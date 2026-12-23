@@ -41,7 +41,6 @@
               <div class="wf" :style="{ '--cols': waffle.cols, '--wcols': waffle.wcols }" aria-hidden="true">
                 <i v-for="(c, i) in waffle.tiles" :key="i" :style="{ background: c, '--i': i }" />
               </div>
-              <figcaption>每格 {{ waffle.per }} 篇今年的新作，颜色代表类别</figcaption>
             </figure>
           </div>
 
@@ -184,7 +183,7 @@ function wallBlocks(text: string, wall: A26Wall | undefined, total: number): (A2
   const big = total >= 24 ? wall.slice(0, 3).filter(x => x[2] >= 3).length : 0
   const show = total + big * 3 <= 77 ? wall : wall.slice(0, 76 - big * 3)
   return [
-    { ty: 'h', text, note: big > 1 ? `大头像是 +1 最多的 ${big} 人` : big ? '大头像是 +1 最多的人' : undefined },
+    { ty: 'h', text },
     { ty: 'avatars', items: show.map(([wid, name]) => ({ wid, name })), big, more: Math.max(0, total - show.length) }
   ]
 }
@@ -248,7 +247,7 @@ const waffle = computed(() => {
     for (let k = from; k <= to; k++) if ((k - tiles.length % k) % k < (c - tiles.length % c) % c) c = k
     return c
   }
-  return { per, tiles, cols: best(16, 18), wcols: best(18, 24) }
+  return { tiles, cols: best(16, 18), wcols: best(18, 24) }
 })
 
 // ---------- 全站：作品在前，然后是投票、社区 ----------
@@ -384,7 +383,7 @@ const sitePages = computed<A26Page[]>(() => {
     const L = ft?.library
     const nBooks = 3 // 单独上色的典籍数
     const shelfC = (b: number) => (b === -1 ? PAL.white : b >= 0 && b < nBooks ? BOOK_C[b]! : PAL.green)
-    Work({ id: 'cat-wanderers', title: '图书馆', lc: on(PAL.green), open: L && { ty: 'books', bg: '#10382A', fg: PAL.white, head: { k: '被放逐者的图书馆', v: fmtInt(lib.n), u: '篇' }, note: '字数越多书本越高', legend: [...L.books.slice(0, nBooks).map(([k], i) => ({ k, c: shelfC(i) })), { k: '其他原创', c: shelfC(99) }, { k: '翻译', c: shelfC(-1) }], books: L.shelf.map(x => ({ m: x[0], h: 0.3 + 0.7 * Math.min(1, Math.sqrt(x[1] / 16000)), c: shelfC(x[2]), to: `/page/${x[3]}`, t: `《${x[4]}》${x[5]}，${fmtInt(x[1])} 字` })) }, blocks: nn<A26Block>([
+    Work({ id: 'cat-wanderers', title: '图书馆', lc: on(PAL.green), open: L && { ty: 'books', bg: '#10382A', fg: PAL.white, head: { k: '被放逐者的图书馆', v: fmtInt(lib.n), u: '篇' }, legend: [...L.books.slice(0, nBooks).map(([k], i) => ({ k, c: shelfC(i) })), { k: '其他原创', c: shelfC(99) }, { k: '翻译', c: shelfC(-1) }], books: L.shelf.map(x => ({ m: x[0], h: 0.3 + 0.7 * Math.min(1, Math.sqrt(x[1] / 16000)), c: shelfC(x[2]), to: `/page/${x[3]}`, t: `《${x[4]}》${x[5]}，${fmtInt(x[1])} 字` })) }, blocks: nn<A26Block>([
       catGrid(lib),
       !!L?.books.length && { ty: 'h', lead: true, text: '典籍', note: '今年收录的篇数' },
       !!L?.books.length && { ty: 'spines', lead: true, items: L.books.slice(0, 5).map(([k, n], i) => ({ k, n, c: i < nBooks ? shelfC(i) : PAL.ink })) },
@@ -432,7 +431,7 @@ const sitePages = computed<A26Page[]>(() => {
 
   if (ft?.photos?.length) {
     const ic = s.imageColors
-    Work({ id: 'photos', title: '配图', bg: PAL.ink, fg: PAL.white, wide: true, open: ic && { ty: 'blocks', bg: PAL.ink, fg: PAL.white, head: { k: '今年新作的', v: '配图', txt: true, s: '每格是一篇作品配图的主色' }, blocks: [{ ty: 'swatches', ...ic }] }, blocks: [
+    Work({ id: 'photos', title: '配图', bg: PAL.ink, fg: PAL.white, wide: true, open: ic && { ty: 'blocks', bg: PAL.ink, fg: PAL.white, head: { k: '今年新作的', v: '配图主色', txt: true }, blocks: [{ ty: 'swatches', ...ic }] }, blocks: [
       { ty: 'photos', items: ft.photos.filter(g => !monthShown.has(g.wid) && !featShown.has(g.wid) && !trendShown.has(g.asset)).map(g => ({ src: pic([g.asset, g.w, g.h])!, w: g.w, h: g.h, t: g.title, to: `/page/${g.wid}`, ...byline(g) })) }
     ] })
   }
@@ -445,7 +444,7 @@ const sitePages = computed<A26Page[]>(() => {
     const card = (k: string, x: typeof L.longest, v: string, u: string) => ({ k, v, u, t: x.title, t2: x.sub, to: `/page/${x.wid}`, ...byline(x, signed(x.rating)) })
     Work({ id: 'length', title: '篇幅', bg: PAL.orange, lc: INK, open: { ty: 'piles', bg: PAL.orange, fg: PAL.ink, sets: Math.round(all / SANTI), head: { k: '今年新作的总字数', v: wan(all), u: '万字', s: `约等于 ${Math.round(all / SANTI)} 套《三体》三部曲` } }, blocks: nn<A26Block>([
       { ty: 'grid', lead: true, size: 'l', items: [{ v: wan(L.orig), u: '万字', k: '原创' }, { v: wan(L.transl), u: '万字', k: '翻译' }] },
-      by.length > 0 && { ty: 'h', lead: true, text: '各类原创的字数中位数', note: `一张纸 ${SHEET} 字` },
+      by.length > 0 && { ty: 'h', lead: true, text: '各类原创的字数中位数' },
       by.length > 0 && { ty: 'sheets', lead: true, items: by.map(([k, v]) => ({ k: CAT_SHORT[k] || k, n: Math.max(1, Math.round(v / SHEET)), label: fmtInt(v), c: CAT_COLORS[k] || PAL.gray })) },
       { ty: 'feats', bg: PAL.ink, fg: PAL.white, items: [
         card('最长的原创', L.longest, (L.longest.han / 1e4).toFixed(1), '万字'),
@@ -525,7 +524,7 @@ const sitePages = computed<A26Page[]>(() => {
         { v: String(y20[0]), k: '20 世纪', d: `${y20[1]} 篇` }, { v: String(y21[0]), k: '2000 至 2020 年', d: `${y21[1]} 篇` },
         { v: '2026', k: '今年', d: `${best(2026, 2026)[1]} 篇` }, { v: String(yf[0]), k: '未来', d: `${yf[1]} 篇` }
       ] },
-      { ty: 'h', text: '作品里写到的年份', note: '圆的面积是篇数' },
+      { ty: 'h', text: '作品里写到的年份', note: '篇数' },
       { ty: 'decades', items: iw.years, hi: [y20[0], y21[0], 2026, yf[0]] }
     ]) })
     const z0 = iw.zoo[0]!
@@ -540,7 +539,7 @@ const sitePages = computed<A26Page[]>(() => {
     const cards = [...td.cards].sort((a, b) => Number(b.word === '欧怀水' || b.word === '叶德霖') - Number(a.word === '欧怀水' || a.word === '叶德霖'))
     const im = (x: { asset: number; w: number; h: number }) => pic([x.asset, x.w, x.h])!
     Work({ id: 'words', title: '流行词', bg: PAL.violet, wide: true, open: td.cover.img ? { ty: 'photo', bg: PAL.ink, fg: PAL.white, word: td.cover.word, src: resolveAssetUrl(`/page-images/${td.cover.img.asset}`, bffBase), chip: `${fmtInt(td.cover.docs)} 篇作品写到它，${td.cover.ratio ? `出现的比例是往年的 ${ratioTxt(td.cover.ratio)} 倍` : '往年没有出现过'}`, credit: { t: `图片来自《${td.cover.img.work.title}》`, to: `/page/${td.cover.img.work.wid}`, ...byline(td.cover.img.work) }, strip: td.cover.strip.map(x => ({ src: im(x), t: x.work.sub ? `${x.work.title} ${x.work.sub}` : x.work.title, to: `/page/${x.work.wid}`, ...byline(x.work) })) } : undefined, blocks: [
-      { ty: 'h', text: '人物、组织和地点', note: '× 是出现比例与往年相比的倍数' },
+      { ty: 'h', text: '人物、组织和地点', note: '与往年相比的倍数' },
       { ty: 'wcards', items: [
         ...cards.map(c => ({ k: c.word, x: times(c), note: `${c.note}，${fmtInt(c.docs)} 篇`, src: c.img ? im(c.img) : undefined, pos: c.word === '欧怀水' ? '50% 12%' : c.word === '叶德霖' ? '50% 18%' : '50% 40%', ...(c.img ? { t: c.img.work.sub ? `${c.img.work.title} ${c.img.work.sub}` : c.img.work.title, to: `/page/${c.img.work.wid}`, ...byline(c.img.work) } : {}), bg: PAL.white })),
         ...td.places.map((c, i) => ({ k: c.word, x: times(c), note: `${fmtInt(c.docs)} 篇`, bg: CARD_BG[i % 3]! }))
@@ -846,7 +845,7 @@ const mePages = computed<A26Page[]>(() => {
     const mark = e.maint ? `${fmtInt(e.maint)} 个是别人的作品` : undefined
     out.push(P({ id: 'me-edits', title: '编辑', lc: [PAL.green, PAL.ink], blocks: [
       { ty: 'hero', lead: true, label: '你编辑了', big: fmtInt(e.n), unit: '次', sub: `涉及 ${fmtInt(e.pages)} 个页面${mark ? `，其中 ${mark}` : ''}。`, mark, markBg: PAL.orange },
-      { ty: 'h', text: '编辑过的页面', note: k > 1 ? `一个点是 ${k} 个页面` : '一个点是一个页面' },
+      { ty: 'h', text: '编辑过的页面' },
       { ty: 'dots', px: e.pages <= 60 ? 22 : e.pages <= 240 ? 14 : 10, items: Array.from({ length: Math.ceil(e.pages / k) }, (_, i) => (i < Math.round(e.maint / k) ? PAL.orange : PAL.ink)) }
     ] }))
   }
@@ -869,7 +868,7 @@ const mePages = computed<A26Page[]>(() => {
         (u.reencounter || 0) > 0 && { v: fmtInt(u.reencounter), u: '个', k: '隔月重访的页面' }
       ]) },
       u.back && { ty: 'panel', lead: true, k: '距离上次活动', v: String(Number((u.back.days / 365.25).toFixed(1))), u: '年', note: `上次是 ${u.back.last.slice(0, 4)} 年 ${dayLabel(u.back.last, 0)}`, bg: PAL.orange, fg: PAL.ink },
-      { ty: 'h', text: '每天的活动', note: '颜色越深次数越多' },
+      { ty: 'h', text: '每天的活动' },
       { ty: 'cal', days, start, hi: busiest?.day ?? -1, color: PAL.orange }
     ]) }))
   }
@@ -1228,7 +1227,6 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 .wf { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; }
 .wf i { aspect-ratio: 1; border-radius: 2px; animation: a26-tile .5s var(--a26-ease) both; animation-delay: calc(var(--i) * 3ms + 450ms); }
 @keyframes a26-tile { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
-.cv-waffle figcaption { margin-top: 10px; font-size: 12px; font-weight: 700; opacity: .75; }
 @keyframes a26-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
 /* 横幅：个人部分入口 */

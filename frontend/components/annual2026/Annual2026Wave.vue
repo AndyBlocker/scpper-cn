@@ -6,7 +6,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playing ? 'M5 4h5v16H5zM14 4h5v16h-5z' : 'M6 3l15 9-15 9z'" /></svg>
       </button>
       <ul class="wv-lg"><li v-for="c in legend" :key="c.k"><i :style="{ background: c.c }" />{{ c.k }}</li></ul>
-      <p>一根竖条是一篇作品，越高“{{ sound.word }}”越多</p>
     </div>
     <div v-for="(t, i) in tracks" :key="i" class="wv-t" data-tip>
       <span class="wv-m num">{{ i * 3 + 1 }}–{{ i * 3 + 3 }}<small>月</small></span>
@@ -118,7 +117,6 @@ onBeforeUnmount(stop)
 <style scoped>
 .wv { flex: 1; display: flex; flex-direction: column; padding: 16px var(--mx) 56px; }
 .wv-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.wv-h p { flex-basis: 100%; margin: 0; font-size: 13px; font-weight: 700; opacity: .8; }
 .wv-b { width: 52px; height: 52px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #fff; color: #0e0e0e; cursor: pointer; }
 .wv-b svg { width: 24px; height: 24px; fill: currentColor; }
 .wv-lg { flex: 1; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; font-weight: 700; }
@@ -137,7 +135,6 @@ onBeforeUnmount(stop)
   .wv { padding: 0 var(--mx) 40px; }
   /* 播放键和图例放到大字右边，把高度留给声波 */
   .wv-h { position: absolute; right: var(--mx); top: 96px; justify-content: flex-end; }
-  .wv-h p { font-size: 15px; text-align: right; }
   .wv-b { width: 64px; height: 64px; }
   .wv-lg { flex: none; font-size: 15px; gap: 4px 20px; }
   .wv-t { flex-direction: row; gap: 24px; margin-top: 12px; min-height: 108px; }

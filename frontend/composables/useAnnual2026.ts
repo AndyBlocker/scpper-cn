@@ -366,7 +366,7 @@ export type A26Open = { bg: string; fg: string; head?: A26Head } & (
   | { ty: 'slots'; start: number; slots: [number, number, number, number, string][]; subs: Record<string, string>; legend: { k: string; n?: number; c: string }[] }
   | { ty: 'bands'; items: { q: string; t: string; to: string; s: string; by: A26Person[]; bg: string; fg: string }[] }
   | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
-  | { ty: 'books'; note: string; legend: { k: string; c: string }[]; books: { m: number; h: number; c: string; to: string; t: string }[] }
+  | { ty: 'books'; legend: { k: string; c: string }[]; books: { m: number; h: number; c: string; to: string; t: string }[] }
   | { ty: 'towers'; k: string; items: { t: string; to: string; v: string; n: number; by: A26Person[]; s: string; c: string }[] }
   | { ty: 'piles'; sets: number }
   | { ty: 'contests'; items: A26ContestCard[] }
