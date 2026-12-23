@@ -67,7 +67,7 @@ def post_ok(w, pos):
         return w in ASCII_POSTS and w not in STOP
     if not usable(w, pos) or w in NAME and w not in KEEP:
         return False
-    return w in KEEP or pos.get(w, 'x') != 'x' or w not in NAME_ALL[0]
+    return w in KEEP or pos.get(w, 'x') not in ('x', 'xn') or w not in NAME_ALL[0]
 
 
 def splitter(pos):

@@ -1,6 +1,7 @@
 """关键词分析第一步：清洗原文、发现新词、分词。输出 OUT/kw_{works,posts,read}.pkl。read 是今年有人投过票的旧作和译作，新词表与 works 相同。
 
 作品：一篇一行，tokens 是词 → 次数。评论：一帖一行，tokens 是出现过的词（同一帖里重复不计）。
+人名和专名取自 kw_names.py 的结果。分完词再查一遍：某个词在一篇里总是紧挨着同一个字、在全站多半也是这样，说明它只是半截词，换成完整的那个。
 """
 import sys
 import os
@@ -19,23 +20,33 @@ HAN = r'\u4e00-\u9fff'
 SEG = re.compile(rf'[{HAN}]+')
 _T, _S = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 't2s.txt'), encoding='utf-8').read().split('\n')[:2]
 T2S = str.maketrans(_T, _S)  # 繁转简（逐字，取自 OpenCC TSCharacters）
+_J = [ln for ln in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kw_join.txt'), encoding='utf-8') if not ln.startswith('#')]
+ADD = {w for ln in _J if not ln.startswith('-') for w in ln.split()}            # 人工补的整词
+CHARS = dict(ln.rstrip('\n').split(' ', 1) for ln in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kw_chars.txt'), encoding='utf-8') if not ln.startswith('#'))
+HEAD, TAIL = (set(CHARS['虚词']) - set(x) for x in ('于之何无向里应不中非上下前后内外去来到当要会能可', '于之道来里中无可应何前后去会能要'))  # 这些字常是名字或术语的一部分，不剥
+OK = {w for ln in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kw_ok.txt'), encoding='utf-8') if not ln.startswith('#') for w in ln.split() if not w.isascii()}
+NOT_NAME = {w for ln in _J if ln.startswith('-') for w in ln.lstrip('-').split()}  # 自动找错的，不当词
 
 HABIT = '感觉 觉得 其实 确实 可能 好像 应该 有点 不过 但是 然后 所以 反正 毕竟 果然 居然 竟然 简直 甚至 当然 显然 似乎 大概 或许 也许 一定 真的 非常 特别 十分 相当 超级 稍微 仍然 依旧 本来 原来 总之 总体 说实话 个人认为 我认为 我觉得 就是说 怎么说 话说 顺便 建议 希望 感谢 谢谢 抱歉 请问 哈哈 呜呜 嘿嘿 好耶 好好好 太棒了 不错 喜欢 有意思 有趣 没看懂 看不懂 某种意义上'.split()
+
+
+def line_key(x):
+    """比对模板用：长句忽略数字（“当前评分：149。本页面为章节页面……”），短行（“受访者：D-1234”）照原样"""
+    return re.sub(r'\d+', '0', x) if len(x) > 15 else x
 
 
 def clean_work(t, boiler=frozenset()):
     t = re.sub(r'\[\[.*?\]\]', '\n', str(t), flags=re.S)
     t = re.sub(r'https?://\S+', ' ', t)
-    out, seen = [], set()
-    for ln in t.split('\n'):
-        ln = ln.strip()
-        if not ln or ln in boiler:
-            continue
-        if len(ln) > 30:          # 折叠块、标签页会把同一段导出两遍
-            if ln in seen:
-                continue
-            seen.add(ln)
-        out.append(ln)
+    ls = [x for x in (ln.strip() for ln in t.split('\n')) if x and line_key(x) not in boiler]
+    # 折叠块、标签页会把同一段导出两遍：出现过的长句，以及连着两行都出现过的短句，只留第一次
+    out, seen, pairs = [], set(), set()
+    for i, ln in enumerate(ls):
+        prev, nxt = ls[i - 1] if i else None, ls[i + 1] if i + 1 < len(ls) else None
+        if not (len(ln) > 30 and ln in seen or (prev, ln) in pairs or (ln, nxt) in pairs):
+            out.append(ln)
+        seen.add(ln)
+        pairs.add((prev, ln))
     return '\n'.join(out).translate(T2S)
 
 
@@ -129,6 +140,46 @@ def discover(args):
     return out
 
 
+def grow(t, w, least=3, share=.85, cap=10):
+    """在 t 里把 w 往两边扩，直到两侧的邻字都不固定。返回（扩出来的串，它的次数）"""
+    while True:
+        side, n = ({}, {}), 0
+        i = t.find(w)
+        while i >= 0:
+            n += 1
+            j = i + len(w)
+            for s, c in ((0, t[i - 1] if i else ''), (1, t[j:j + 1])):
+                if '\u4e00' <= c <= '\u9fff':
+                    side[s][c] = side[s].get(c, 0) + 1
+            i = t.find(w, j)
+        k, c, s = max((k, c, s) for s in (0, 1) for c, k in (side[s] or {'': 0}).items())
+        if n < least or len(w) >= cap or k < share * n:
+            return w, n
+        w = w + c if s else c + w
+
+
+def trim(c):
+    """去掉两头的虚词"""
+    while len(c) > 2 and c[-1] in TAIL:
+        c = c[:-1]
+    while len(c) > 2 and c[0] in HEAD:
+        c = c[1:]
+    return c
+
+
+def halves(t, toks):
+    """toks 里哪些词在 t 中总是某个更长的串的一截：词 → （更长的串，次数）；还有出现满 3 次的词各出现多少次。
+    只多出虚词的（亲爱的、小心翼翼地）不算半截"""
+    cnt = {w: t.count(w) for w in toks if not w.isascii()}
+    cnt = {w: k for w, k in cnt.items() if k >= 3}
+    out = {}
+    for w, k in cnt.items():
+        c = trim(grow(t, w)[0])
+        if c != w and w in c:
+            out[w] = (c, k)
+    return out, cnt
+
+
 def init(words):
     global pseg
     import jieba
@@ -152,7 +203,8 @@ def cut(t):
 
 
 def tok_works(ts):
-    return [collections.Counter(w for w, _ in cut(t)) for t in ts], collections.Counter(x for t in ts[:200] for x in cut(t[:3000]))
+    toks = [collections.Counter(w for w, _ in cut(t)) for t in ts]
+    return toks, collections.Counter(x for t in ts[:200] for x in cut(t[:3000])), [halves(t, k) for t, k in zip(ts, toks)]
 
 
 def tok_posts(ts):
@@ -162,7 +214,7 @@ def tok_posts(ts):
         c = cut(t)
         fl.update(c)
         out.append(sorted({w for w, _ in c}))
-    return out, fl
+    return out, fl, []
 
 
 def _cw(a):
@@ -173,6 +225,53 @@ def _cp(ts):
     return [clean_post(t) for t in ts]
 
 
+def _hv(gs):
+    return [halves(t, k) for t, k in gs]
+
+
+def load_clean(kind):
+    d = pd.read_csv(os.path.join(DS, f'{kind}_text.csv.gz'))
+    df = collections.Counter()       # 十几篇里都有的整行是模板
+    for t in d.txt:
+        df.update({line_key(x.strip()) for x in str(t).split('\n') if len(x.strip()) >= 2})
+    boiler = frozenset(x for x, k in df.items() if k >= 12)
+    with mp.Pool(NP) as pool:
+        d['clean'] = sum(pool.map(_cw, [(x, boiler) for x in chunks(list(d.txt), NP * 2)]), [])
+    return d
+
+
+def find_halves(hv):
+    """全站出现里六成以上都是半截的词 → 包着它的完整的词（至少两篇里都是，或一篇里 4 次以上）"""
+    part, tot, whole = collections.Counter(), collections.Counter(), collections.defaultdict(collections.Counter)
+    docs = collections.Counter()
+    for h, cnt in hv:
+        tot.update(cnt)
+        for w, (c, k) in h.items():
+            part[w] += k
+            whole[w][c] += k
+            docs[w, c] += 1
+    return {w: {c for c, k in whole[w].items() if len(c) <= 8 and (docs[w, c] > 1 or k >= 4)} for w, k in part.items() if k >= .6 * tot[w]}, docs
+
+
+def mend(t, h, text, bad):
+    """t 是词 → 次数。半截词换成完整的词，对不上完整的词、又确实是半截的，去掉"""
+    add = {}
+    for w in t.keys() & bad.keys():
+        left = t[w]
+        for c in sorted(bad[w], key=len, reverse=True):
+            k = text.count(c) if left > 0 else 0
+            if k:
+                add[c] = max(add.get(c, 0), k)
+                left -= k
+        if left <= 0 or w in h:
+            del t[w]
+        else:
+            t[w] = left
+    for c, k in add.items():
+        t[c] = max(t.get(c, 0), k)
+    return add
+
+
 def main(kind):
     import time
     t0 = time.time()
@@ -180,14 +279,7 @@ def main(kind):
     def log(*x):
         print(f'[{kind} {time.time() - t0:.0f}s]', *x, flush=True)
     if kind in ('works', 'read'):
-        d = pd.read_csv(os.path.join(DS, f'{kind}_text.csv.gz'))
-        df = collections.Counter()
-        for t in d.txt:
-            df.update({x.strip() for x in str(t).split('\n') if len(x.strip()) >= 2})
-        boiler = frozenset(x for x, k in df.items() if k >= 12)
-        with mp.Pool(NP) as pool:
-            d['clean'] = sum(pool.map(_cw, [(x, boiler) for x in chunks(list(d.txt), NP * 2)]), [])
-        src = d
+        src = d = load_clean(kind)
         if kind == 'read':
             src = pd.read_csv(os.path.join(DS, 'works_text.csv.gz'))
             src = src[src.y == Y].assign(clean=lambda x: [clean_work(t) for t in x.txt])
@@ -205,14 +297,35 @@ def main(kind):
     jieba.initialize()
     new = {g: k for g, k in new.items() if not jieba.dt.FREQ.get(g)}
     pd.DataFrame(sorted(new.items(), key=lambda x: -x[1]), columns=['w', 'docs']).to_csv(os.path.join(OUT, f'kw_new_{kind}.csv'), index=False)
-    log('new words', len(new))
+    names = [ln.split('\t')[0] for ln in open(os.path.join(OUT, 'kw_names.txt'), encoding='utf-8')]
+    names = [w for w in names if w not in NOT_NAME] + [w for w in ADD if not jieba.dt.FREQ.get(w)]
+    new = {g: k for g, k in new.items() if g not in names}
+    # 审过的词也登记进词典。两字的人名不在词典里时靠模型逐句猜，同一个名字会时对时错，次数偏少
+    ok = [w for w in OK if (jieba.dt.FREQ.get(w) or 0) < 200 and w not in new and w not in names]
+    log('new words', len(new), 'names', len(names), 'ok', len(ok))
     fn, cap = (tok_works, 500000) if kind != 'posts' else (tok_posts, 20000)
-    with mp.Pool(NP, initializer=init, initargs=([(g, 200, 'x') for g in new],)) as pool:
+    with mp.Pool(NP, initializer=init, initargs=([(g, 200, None if jieba.dt.FREQ.get(g) else 'x') for g in ok] + [(g, 200, 'x') for g in new] + [(g, 2000, 'xn') for g in names],)) as pool:
         r = pool.map(fn, chunks([t[:cap] for t in d.clean], NP * 8), chunksize=1)
-    d['tok'] = sum((a for a, _ in r), [])
+    d['tok'] = sum((x[0] for x in r), [])
     flags = collections.Counter()
-    for _, f in r:
-        flags.update(f)
+    for x in r:
+        flags.update(x[1])
+    if kind != 'posts':
+        hv = sum((x[2] for x in r), [])
+        bad, docs = find_halves(hv)
+        for t, (h, _), text in zip(d.tok, hv, d.clean):
+            for c in mend(t, h, text[:cap], bad):
+                flags[c, 'xn'] += 1
+    else:                            # 评论按人合起来看，只看今年的；半截词直接去掉
+        cur = d[d.ts_local >= f'{Y}-01-01']
+        gs = [('\n'.join(g.clean), sorted({w for t in g.tok for w in t})) for _, g in cur.groupby('author_wid')]
+        with mp.Pool(NP) as pool:
+            hv = sum(pool.map(_hv, chunks(gs, NP * 8), chunksize=1), [])
+        bad, docs = find_halves(hv)
+        own = {u: h.keys() & bad.keys() for (u, _), (h, _) in zip(cur.groupby('author_wid'), hv)}
+        d['tok'] = [[w for w in t if w not in own.get(u, ())] if y else t for t, u, y in zip(d.tok, d.author_wid, d.ts_local >= f'{Y}-01-01')]
+    log('half words', len(bad))
+    pd.DataFrame([(w, c, k) for (w, c), k in docs.most_common() if w in bad], columns=['w', 'inside', 'docs']).to_csv(os.path.join(OUT, f'kw_half_{kind}.csv'), index=False)
     d['len'] = d.clean.str.len()
     if kind == 'posts':
         d['hab'] = [[h for h in HABIT if h in t] for t in d.clean]
