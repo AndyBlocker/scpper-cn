@@ -930,6 +930,8 @@ const summary = computed(() => {
 })
 
 // ---------- 分享图 ----------
+/** 分享图上的二维码和地址：扫码的人在 Wikidot 上登录后，看到的是自己的总结 */
+const WIKI_PAGE = 'http://scp-wiki-cn.wikidot.com/scpper-2026'
 const shareOpen = ref(false)
 const shareBtn = ref<HTMLElement | null>(null)
 const shareClose = ref<HTMLElement | null>(null)
@@ -960,7 +962,7 @@ const makeCard = computed(() => {
         days,
         rankN: s.rankN || {},
         originals: s.composition.reduce((x, c) => x + c.orig, 0),
-        url: `${window.location.origin}/annual2026`,
+        url: WIKI_PAGE,
         avatar: wid => (wid ? loadImage(`/api/avatar/${wid}`) : Promise.resolve(null)),
         picture: asset => loadImage(resolveAssetUrl(`/page-images/${asset}`, bffBase))
       }))
