@@ -1,10 +1,11 @@
 <template>
-  <NuxtLink v-if="tip" :to="tip.to" target="_blank" class="tip" :class="{ below: tip.below }" :style="{ '--x': `${tip.x}px`, '--y': `${tip.y}px` }">
+  <component :is="tip.to ? NuxtLink : 'div'" v-if="tip" :to="tip.to" :target="tip.to ? '_blank' : undefined" class="tip" :class="{ below: tip.below }" :style="{ '--x': `${tip.x}px`, '--y': `${tip.y}px` }">
     <b>{{ tip.t }}</b><span v-if="tip.s">{{ tip.s }}</span><strong v-if="tip.v" class="num">{{ tip.v }}</strong>
-  </NuxtLink>
+  </component>
 </template>
 
 <script setup lang="ts">
+import { NuxtLink } from '#components'
 import type { A26TipData } from '~/composables/useAnnual2026Tip'
 
 defineProps<{ tip: (A26TipData & { x: number; y: number; below: boolean }) | null }>()

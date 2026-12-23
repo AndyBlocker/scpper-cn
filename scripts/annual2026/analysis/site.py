@@ -21,14 +21,15 @@ def in_period(ts, year):
 head = {}
 for yr in (2025, 2026):
     w = p[p.work & in_period(p.pub_local, yr)]
-    vv = v[in_period(v.d, yr)]
+    va = v[in_period(v.d, yr)]
+    vv = va[va.dir != 0]  # 方向 0 是取消投票的记录，不算一票
     rr = r[in_period(r.ts_local, yr)]
     ff = f[in_period(f.ts_local, yr)]
     nu = u[in_period(u.first_local, yr)]
     head[yr] = dict(
         works=len(w), originals=int(w.original.sum()), translations=int((~w.original).sum()),
         works_deleted=int(w.is_deleted.sum()),
-        votes=len(vv), up=int((vv.dir > 0).sum()), down=int((vv.dir < 0).sum()), removals=int((vv.dir == 0).sum()),
+        votes=len(vv), up=int((vv.dir > 0).sum()), down=int((vv.dir < 0).sum()), removals=int((va.dir == 0).sum()),
         voters=int(vv[~vv.anon].who.nunique()),
         revisions=len(rr), editors=int(rr.user_id.nunique()),
         forum_posts=len(ff), posters=int(ff.author_wid.nunique()),
@@ -41,7 +42,7 @@ res['headline_same_period'] = head
 # ---------- 1. translation wave ----------
 tw = {}
 for yr in (2025, 2026):
-    w = p[p.work & ~p.original & in_period(p.pub_local, yr)]
+    w = p[p.work & ~p.original & ~p.is_deleted & in_period(p.pub_local, yr)]  # 和页面上的翻译总数一致，不含已删除的
     tw[yr] = dict(by_branch=w.branch.value_counts().head(12).to_dict(),
                   retranslation=int(w.tagset.apply(lambda s: '二次翻译' in s).sum()),
                   series10=int(w.tagset.apply(lambda s: 'crom:series-10' in s).sum()),

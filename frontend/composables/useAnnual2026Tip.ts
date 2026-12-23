@@ -1,7 +1,8 @@
 import { ref } from 'vue'
 
 /** 图形上的提示框：鼠标悬停就显示，点一下打开页面；触屏先点出提示框，再点提示框里的链接 */
-export interface A26TipData { t: string; s?: string; v?: string; to: string }
+/** to 省略时只显示，不能点开 */
+export interface A26TipData { t: string; s?: string; v?: string; to?: string }
 export function useAnnual2026Tip() {
   const tip = ref<(A26TipData & { x: number; y: number; below: boolean }) | null>(null)
   let mouse = true
@@ -21,8 +22,8 @@ export function useAnnual2026Tip() {
     onLeave() { if (mouse) tip.value = null },
     onClick(ev: MouseEvent, pick: (ev: MouseEvent) => A26TipData | null) {
       const d = pick(ev)
-      if (mouse && d) window.open(d.to, '_blank', 'noopener')
-      else show(ev, d)
+      if (mouse && d?.to) window.open(d.to, '_blank', 'noopener')
+      else if (!mouse) show(ev, d)
     }
   }
 }

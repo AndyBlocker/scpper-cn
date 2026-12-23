@@ -16,6 +16,8 @@ from images import avatar_wall, custom_avatars, pick_images
 from extras import site_extras, user_extras
 from visuals import links, slot_grid, sound, trending
 from features import site_features
+import kw_case
+import scenes
 
 DEST = os.path.join(OUT, os.environ.get('A26_DEST', 'annual2026'))
 os.makedirs(os.path.join(DEST, 'users'), exist_ok=True)
@@ -58,7 +60,7 @@ def day_idx(ts):
 
 # ---------------- site.json ----------------
 H25, H26 = site['headline_same_period']['2025'], site['headline_same_period']['2026']
-daily = v[P26(v.d)].groupby('d').agg(votes=('page_id', 'size'), voters=('who', 'nunique')).reindex(pd.date_range(START, CUTOFF - pd.Timedelta(days=1)), fill_value=0)
+daily = v[P26(v.d) & (v.dir != 0)].groupby('d').agg(votes=('page_id', 'size'), voters=('who', 'nunique')).reindex(pd.date_range(START, CUTOFF - pd.Timedelta(days=1)), fill_value=0)
 # 2026-04-04 那次写错日期的抓取里，去掉 581 票重复后，还有约 710 票只有这一份记录、无法逐票核对。同批能核对的
 # 961 票里 581 票（60%）实际属于更早的日期，按这个比例把 430 票从 4 日挪到 3 日。只影响每日曲线，不影响总数；
 # 4 日真实值在 1,893–2,606 之间，无论怎么估都低于 11 月 15 日的 2,656。
@@ -72,16 +74,8 @@ for g in ('2026-02-28', '2026-07-14'):
     print('gap', g, daily.loc[pair, 'votes'].tolist(), '->', [t // 2, t - t // 2])
     daily.loc[pair, 'votes'] = [t // 2, t - t // 2]
 TW = site['translation_wave']; LIVE = site2['live_works_yoy']
-coh_raw = {int(float(k)): x for k, x in site2['vote_cohorts_2026'].items()}
-ct = sum(coh_raw.values())
-cohorts = [dict(label='2020 年及以前', votes=sum(x for k, x in coh_raw.items() if k <= 2020)),
-           dict(label='2021–2023', votes=sum(x for k, x in coh_raw.items() if 2021 <= k <= 2023)),
-           dict(label='2024', votes=coh_raw.get(2024, 0)), dict(label='2025', votes=coh_raw.get(2025, 0)),
-           dict(label='2026', votes=coh_raw.get(2026, 0))]
-for c in cohorts:
-    c['share'] = c['votes'] / ct
 arch = site['archaeology']
-_v26 = v[P26(v.d)]
+_v26 = v[P26(v.d) & (v.dir != 0)]
 _pt = _v26.groupby(['d', 'page_id']).size()
 top_days = []
 for d_, n_ in daily.votes.sort_values(ascending=False).head(3).items():
@@ -120,9 +114,9 @@ fr = site2['forum_response']
 buzz = {x['gram']: x for x in M['buzzwords']['top']}
 KW_SITE = json.load(open(os.path.join(OUT, 'kw', 'kw_site.json')))
 KW_USER = json.load(open(os.path.join(OUT, 'kw', 'kw_user.json')))
+KW_SITE, KW_USER = kw_case.restore(KW_SITE, KW_USER)
 CIT = ver['citations_clean']
-DEB = ver['debut_30d_deletion']
-RET = ver['newcomer_retention']
+VOTE_FLOW, NEW_FLOW, FIRST = scenes.vote_flow(p, v, u), scenes.newcomer_flow(p, v, f, r, u), scenes.first_works(p)
 EXPO = ver['exposure_aligned_votes']
 bname = dict(en='英语', jp='日语', ko='韩语', fr='法语', de='德语', vn='越南语', pl='波兰语', ru='俄语')
 
@@ -144,23 +138,19 @@ SITE = dict(
                      translators=[TW['2025']['translators'], TW['2026']['translators']], jpTop3Share=TW['2026']['jp_top3_share']),
     exposure=dict(original=dict(median=EXPO['original']['median_votes_30d'], n=EXPO['original']['n'], ci=EXPO['original']['ci']),
                   translation=dict(median=EXPO['translation']['median_votes_30d'], n=EXPO['translation']['n'], ci=EXPO['translation']['ci'])),
-    cohorts=cohorts, cohortRecentShare=ver['cohort_denominator']['share_2025_2026_cohorts_of_all'],
+    voteFlow=VOTE_FLOW, cohortRecentShare=ver['cohort_denominator']['share_2025_2026_cohorts_of_all'],
     archive=dict(byYear=[dict(year=int(k), votes=x) for k, x in arch['2026']['by_pub_year'].items()],
                  oldShare=arch['2026']['share_votes_on_pre_year_pages'], oldShare2025=arch['2025']['share_votes_on_pre_year_pages'],
                  fiveYearShare=arch['2026']['share_on_pages_5y_older'], evergreen=evergreen),
-    newcomers=dict(n=site['newcomers_2026']['n'], firstType=site['newcomers_2026']['first_type'], posted=usr['u_newcomer_journey']['reached_forum'],
-                   wrote=usr['u_newcomer_journey']['reached_work'], daysToWork=usr['u_newcomer_journey']['median_days_to_work'],
-                   returned=RET['all']['return_within_3m'], returnedCi=RET['all']['ci'], returnedN=RET['all']['n'],
-                   returned2025=RET['all_2025_same_def']['return_within_3m'], returned2025Ci=RET['all_2025_same_def']['ci']),
+    newcomers=dict(n=site['newcomers_2026']['n'], flow=NEW_FLOW, posted=usr['u_newcomer_journey']['reached_forum'],
+                   wrote=usr['u_newcomer_journey']['reached_work'], daysToWork=usr['u_newcomer_journey']['median_days_to_work']),
     forum=dict(response=[dict(section=k, rate=x['replied_7d'], ci=x['ci7'], n=x['n_eligible'], waitH=x['median_wait_h']) for k, x in fr.items() if k != '新人报到区'],
                hours=[int(site['discussion']['hour_of_posts'].get(str(h), 0)) for h in range(24)],
                critique=dict(rate=fr['帮助：草稿与批判']['replied_7d'], waitH=fr['帮助：草稿与批判']['median_wait_h'], unanswered=fr['帮助：草稿与批判']['never_replied'])),
     contests=contests,
     contestStrata=dict(veteran=[chk['contest_stratified']['debut=False,contest=True']['deleted'], chk['contest_stratified']['debut=False,contest=False']['deleted']],
                        debut=[chk['contest_stratified']['debut=True,contest=True']['deleted'], chk['contest_stratified']['debut=True,contest=False']['deleted']]),
-    firstWorks=dict(debutRate=DEB['debut']['rate'], debutCi=DEB['debut']['ci'], debutN=DEB['debut']['n'],
-                    otherRate=DEB['other']['rate'], otherCi=DEB['other']['ci'], otherN=DEB['other']['n'],
-                    debutAuthors=site['debut_authors_2026']['n'], reposted=chk['delete_repost_same_title_60d']['reposted']),
+    firstWorks=dict(**FIRST, debutAuthors=site['debut_authors_2026']['n'], reposted=chk['delete_repost_same_title_60d']['reposted']),
     cwWords=[dict(word=g, authors=buzz[g]['authors26']) for g in ['虐待儿童', '性露骨', '性侵害', '自我伤害'] if g in buzz],
     citations=dict(citing=CIT['citing_others_work'], works=CIT['works_2026_live'],
                    classics=[dict(n=x['n'], **page_ref(x['slug'])) for x in CIT['top_targets'][:6]],
@@ -171,8 +161,6 @@ SITE = dict(
 
 # ---------- 基础统计：作品构成、类别、年度高分、封面马赛克（2026 发布、没有删除） ----------
 CAT_ORDER = [('scp', 'SCP'), ('tale', '故事'), ('goi', 'GoI 格式'), ('wanderers', '被放逐者的图书馆'), ('art', '艺术作品'), ('article', '文章')]
-OBJ = [('safe', 'Safe'), ('euclid', 'Euclid'), ('keter', 'Keter'), ('thaumiel', 'Thaumiel'), ('无效化', '无效化'), ('机密分级', '机密分级'),
-       ('等待分级', '等待分级'), ('ticonderoga', 'Ticonderoga'), ('apollyon', 'Apollyon'), ('archon', 'Archon')]
 live26 = p[p.work & P26(p.pub_local) & ~p.is_deleted & p.cat.isin([c for c, _ in CAT_ORDER])].copy()
 IMG = pick_images(live26.page_id, skip=PICKS['imageSkip'])
 print('works with image', len(IMG), '/', len(live26))
@@ -196,7 +184,7 @@ for c, l in CAT_ORDER:
     tr = gt.groupby('creators').agg(works=('page_id', 'size'), rating=('rating', 'sum')).sort_values(['works', 'rating'], ascending=False).head(3)
     d['translators'] = [dict(**names((int(i),))[0], works=int(x.works), rating=int(x.rating)) for i, x in tr.iterrows()]
     if c == 'scp':
-        d['objectClass'] = [[lab, int(g.tagset.apply(lambda s, t=t: t in s).sum())] for t, lab in OBJ]
+        d['objectClass'] = scenes.object_class(g)
     cats[c] = d
 SITE['categories'] = cats
 SITE['topWorks'] = dict(original=[work_row(r) for r in live26[live26.original].sort_values(['rating', 'page_id'], ascending=[False, True]).head(6).itertuples()],
@@ -214,6 +202,10 @@ SITE['slots'] = slot_grid(p, SITE['extra']['slots']['start'], who)
 SITE['slotSubs'] = {str(x[0]): ALT[x[1]] for x in SITE['slots'] if x[1] in ALT}
 SITE['sound'] = sound(live26, KW_SITE['works']['wall'][0][0], who, work_row)
 SITE['links'] = links(p, live26, ref_row)
+SITE['inWorks'] = scenes.in_works(live26, who)
+SITE['coauthors'] = scenes.coauthors(live26, person_of, work_row)
+SITE['curves'] = scenes.curves(p, v, live26, work_row)
+SITE['imageColors'] = scenes.image_colors(live26, IMG)
 SITE['trending'] = trending(p, live26, PICKS['words'], work_row, row_of)
 # 每场竞赛分数最高的参赛作品
 _ce = ce[~ce.is_deleted].sort_values(['rating', 'page_id'], ascending=[False, True])
@@ -273,7 +265,7 @@ upv['sup_new'] = upv.who.astype(int).map(first_local).ge(START)
 sup = upv.groupby('creators').who.nunique()
 supnew = upv.drop_duplicates(['creators', 'who']).groupby('creators').sup_new.mean()
 
-# cited-by (cleaned): distinct other-author live 2026 works linking to the author's originals
+# cited-by (cleaned): distinct other-author live 2026 works linking to the author's works（原创和翻译都算，与全站“引用”页一致）
 refs = pd.read_csv(os.path.join(DS, 'refs_cur.csv.gz'))
 refs['t'] = refs.target.str.lower().str.replace(r'^/', '', regex=True)
 BAD = {'a', '<a', 'collapsible', 'module', 'include', 'hcell', 'div', 'span', 'image', 'size', 'tabview', 'iframe', 'html'}
@@ -283,7 +275,7 @@ refs['tpid'] = refs.t.map(slug2pid)
 refs = refs.dropna(subset=['tpid']).astype({'tpid': int}).drop_duplicates(['src_page_id', 'tpid'])
 hub = pi.tagset.apply(lambda s: '中心' in s or '导航' in s)
 src = set(w26[~w26.is_deleted].page_id)
-x = refs[refs.src_page_id.isin(src) & refs.tpid.isin(set(p[p.work & p.original].page_id) - set(hub[hub].index))].copy()
+x = refs[refs.src_page_id.isin(src) & refs.tpid.isin(set(p[p.work].page_id) - set(hub[hub].index))].copy()
 x['same'] = [bool(set(pi.creators.get(a, ())) & set(pi.creators.get(b, ()))) for a, b in zip(x.src_page_id, x.tpid)]
 x = x[~x.same]
 x['tcre'] = x.tpid.map(pi.creators)
@@ -402,10 +394,10 @@ for uid in users_all:
         if len(gw):
             vt['orig'] = int((gw.kind == 'original').sum()); vt['transl'] = int((gw.kind == 'translation').sum())
             up = gw[gw.dir > 0]
-            if len(up) >= 10:
+            if len(up) >= 5:
                 vt['cats'] = sorted([[lab, int((up.cat == k).sum())] for k, lab in CATS if (up.cat == k).any()], key=lambda c: -c[1]); vt['catsTotal'] = int(len(up))
         gy = g[g.pub_y.notna()]
-        if len(gy) >= 20:
+        if len(gy) >= 10:
             b = gy.pub_y.astype(int).map(bucket).value_counts()
             vt['eras'] = [[k, int(b.get(k, 0))] for k in BUCKETS]
             vt['oldShare'] = float((gy.pub_y < 2026).mean()); vt['siteOldMedian'] = site_old_median

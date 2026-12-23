@@ -96,13 +96,19 @@
       </div>
     </template>
 
-    <!-- 宽度对应占比的色带 -->
-    <template v-else-if="o.ty === 'slabs'">
-      <div class="sl" role="img" :aria-label="o.items.map(x => `${x.k} ${x.label}`).join('，')">
-        <div v-for="s in o.items" :key="s.k" :style="{ '--g': s.v, background: s.bg, color: s.fg }"><b class="num">{{ s.label }}</b><span>{{ s.k }}</span></div>
-      </div>
-      <div class="sl-f"><p v-for="f in o.facts" :key="f.k"><b class="num">{{ f.v }}</b>{{ f.u }}<span>{{ f.k }}</span></p></div>
+    <!-- 桑葚图：从哪来、到哪去 -->
+    <template v-else-if="o.ty === 'sankey'">
+      <p v-if="o.heads" class="sk-h" :class="`n${o.heads.length}`"><span v-for="h in o.heads" :key="h">{{ h }}</span></p>
+      <Annual2026Sankey :flow="o.flow" :names="o.names" :colors="o.colors" :unit="o.unit" :fmt="n => short(n, o.ty === 'sankey' ? o.unit : '')" />
+      <div v-if="o.facts?.length" class="sl-f"><p v-for="f in o.facts" :key="f.k"><b class="num">{{ f.v }}</b>{{ f.u }}<span>{{ f.k }}</span></p></div>
     </template>
+
+    <Annual2026Coauthors v-else-if="o.ty === 'coauthors'" :net="o.net" />
+    <template v-else-if="o.ty === 'skyline'">
+      <p class="op-n"><i />一扇窗是一篇作品</p>
+      <Annual2026Skyline :hours="o.hours" />
+    </template>
+    <div v-else-if="o.ty === 'wheel'" class="wh"><Annual2026Chart :b="{ ty: 'pie', out: true, items: o.items }" /></div>
 
     <!-- 24 小时钟面：0 点朝上，越长发帖越多 -->
     <div v-else-if="o.ty === 'clock'" class="ck">
@@ -123,6 +129,7 @@
 import { computed } from 'vue'
 import { NuxtLink } from '#components'
 import type { A26Open } from '~/composables/useAnnual2026'
+import { fmtInt, fmtWan } from '~/composables/useAnnual2026'
 
 const props = defineProps<{ o: A26Open }>()
 
@@ -131,6 +138,9 @@ const glyphs = (t: string) => Array.from(t).reduce((a, ch) => a + (/[\u2E80-\u9F
 
 /** 单位的字号是数字的 0.34 倍，另有 0.12 的间距 */
 const bentoLen = (v: string, u = '') => (Number(glyphs(v)) + (u ? Array.from(u).length * 0.34 + 0.12 : 0)).toFixed(2)
+
+/** 桑葚图上的数量：票数用“9.2万”，人数用整数 */
+const short = (n: number, unit: string) => (unit === '票' && n >= 10000 ? fmtWan(n) : fmtInt(n))
 
 const VOL = ['三体', '黑暗森林', '死神永生']
 // 每摞的册数一样；左右错位用固定的序列，保证服务端和浏览器一致
@@ -270,15 +280,20 @@ const clock = computed(() => {
 .pt-s a > span { position: absolute; inset: auto 0 0; padding: 34px 9px 8px; background: linear-gradient(to top, rgba(0, 0, 0, .85), transparent); font-family: var(--a26-disp); font-size: 12px; font-weight: 900; line-height: 1.3; }
 .pt-s small { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-family: var(--a26-sans); font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; }
 
-/* 占比色带：手机上下排，桌面左右排 */
-.sl { flex: 1; display: flex; flex-direction: column; margin-top: 24px; }
-.sl > div { flex: var(--g) 1 0; min-height: 62px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--mx); }
-.sl b { font-size: 44px; font-weight: 900; letter-spacing: -.04em; line-height: 1; }
-.sl span { font-family: var(--a26-disp); font-size: 16px; font-weight: 900; }
+/* 桑葚图：每列上方写这一列是什么 */
+.sk-h { margin: 22px 15px 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
 .sl-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 18px var(--mx) 26px; }
 .sl-f p { margin: 0; font-family: var(--a26-disp); font-size: 15px; font-weight: 900; }
 .sl-f b { margin-right: 4px; font-size: 32px; letter-spacing: -.03em; }
 .sl-f span { display: block; font-family: var(--a26-sans); font-size: 13px; font-weight: 700; }
+
+/* 颜色圆盘 */
+.wh { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 14px 8px 56px; }
+
+/* 天际线：上面是夜空，地平线附近按一天的时间变色 */
+.o-skyline { background: linear-gradient(to bottom, #0b1030 44%, rgba(11, 16, 48, .62) 74%, rgba(11, 16, 48, .06) 100%), linear-gradient(90deg, #0b1030 6%, #232c5c 17%, #b9785f 27%, #8fbdd8 41%, #b9dcec 51%, #8fbdd8 62%, #cf7557 76%, #4a3566 86%, #0b1030 97%) !important; }
+.o-skyline .op-n { padding: 18px var(--mx) 0; display: flex; align-items: center; gap: 8px; }
+.o-skyline .op-n i { width: 9px; height: 13px; background: #f2c94c; }
 
 /* 钟面 */
 .ck { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 18px var(--mx) 56px; }
@@ -365,12 +380,7 @@ const clock = computed(() => {
   .pt-s a > span { padding: 50px 20px 16px; font-size: 17px; }
   .pt-s small { font-size: 13px; }
 
-  .sl { flex-direction: row; }
-  .sl > div { min-width: 0; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 0 0 26px 24px; }
-  .sl > div:first-child { padding-left: 32px; }
-  .sl > div { container-type: inline-size; }
-  .sl b { font-size: min(44cqw, 104px); }
-  .sl span { font-size: 20px; }
+  .sk-h { margin: 26px calc(var(--mx) + 176px) 0; font-size: 17px; }
   .sl-f { grid-template-columns: repeat(2, max-content); gap: 72px; padding: 26px var(--mx) 34px; }
   .sl-f p { font-size: 22px; }
   .sl-f b { font-size: 58px; }
@@ -381,8 +391,11 @@ const clock = computed(() => {
   /* 标题浮在左上角，图占满一屏 */
   .o-net .op-h { position: absolute; }
 
-  .o-clock { flex-direction: row; align-items: center; }
-  .o-clock .op-h { flex: 0 0 40%; box-sizing: border-box; padding: 0 0 0 var(--mx); }
+  .o-clock, .o-wheel, .o-coauthors { flex-direction: row; align-items: center; }
+  .o-clock .op-h, .o-wheel .op-h { flex: 0 0 40%; box-sizing: border-box; padding: 0 0 0 var(--mx); }
+  .o-coauthors .op-h { flex: 0 0 33%; box-sizing: border-box; padding: 0 0 0 var(--mx); }
+  .wh { padding: 20px 48px 40px 0; }
+  .wh :deep(svg) { max-height: calc(100svh - 110px); }
   .ck { padding: 20px 40px 40px; }
   .ck svg { width: min(52vw, 100svh - 150px); }
   .ck .op-n { font-size: 20px; }
