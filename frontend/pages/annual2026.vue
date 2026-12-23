@@ -460,7 +460,7 @@ const sitePages = computed<A26Page[]>(() => {
   if (s.contests.length) {
     const ce = s.contests.reduce((a, c) => a + c.entries, 0)
     Work({ id: 'contests', title: '竞赛', bg: PAL.navy, fg: PAL.white, blocks: [], open: { ty: 'contests', bg: PAL.navy, fg: PAL.white, head: { k: `${s.contests.length} 场竞赛的原创参赛作品`, v: fmtInt(ce), u: '篇' }, items: s.contests.map((c, i) => ({
-      name: c.name, to: c.hub ? `/page/${c.hub}` : undefined, from: md(c.first), till: md(c.last), n: fmtInt(c.entries), s: `${fmtInt(c.authors)} 位作者`, c: CONTEST_C[i % CONTEST_C.length]!, img: pic(c.poster), pos: c.pos, note: c.tag === '2026家具城' ? { src: furnitureNote, alt: '主办方说明：家具城并非竞赛！！！乃是活动' } : undefined,
+      name: c.name, to: c.hub ? `/page/${c.hub}` : undefined, from: md(c.first), till: md(c.last), n: fmtInt(c.entries), s: `${fmtInt(c.authors)} 位作者`, c: CONTEST_C[i % CONTEST_C.length]!, img: pic(c.poster), w: c.poster?.[1], h: c.poster?.[2], pos: c.pos, note: c.tag === '2026家具城' ? { src: furnitureNote, alt: '主办方说明：家具城并非竞赛！！！乃是活动' } : undefined,
       top: c.top ? { t: c.top.title, t2: c.top.sub, to: `/page/${c.top.wid}`, v: signed(c.top.rating), ...byline(c.top) } : undefined
     })) } })
   }
@@ -990,20 +990,51 @@ const makeCard = computed(() => {
   }
 })
 
-/** 左栏比屏幕高时，先跟着页面滚到底再固定，否则下半截一直看不到 */
-let leadRo: ResizeObserver | null = null
-const fitLead = (el: HTMLElement) => el.style.setProperty('--st', `${Math.min(0, window.innerHeight - el.offsetHeight)}px`)
-const leads = () => Array.from(deckRef.value?.querySelectorAll<HTMLElement>('.split .pg-lead-in') || [])
-const fitLeads = () => leads().forEach(fitLead)
-async function watchLeads() {
-  await nextTick()
-  leadRo?.disconnect()
-  leadRo = new ResizeObserver(es => es.forEach(e => fitLead(e.target as HTMLElement)))
-  leads().forEach(el => leadRo!.observe(el))
+/**
+ * 桌面：开场图和左栏比屏幕高时，整体缩到正好一屏。
+ * 用 transform 不用 zoom：各浏览器在 zoom 里换算鼠标坐标的方式不同，悬停提示会错位。
+ * 缩到 FIT_MIN 还放不下的左栏，先跟着页面滚到底再固定，否则下半截一直看不到。
+ */
+const FIT_MIN = 0.62
+const FIT_SEL = '.op:not(.o-contests), .split .pg-lead-in'
+let fitRo: ResizeObserver | null = null
+let fitRaf = 0
+function fit(el: HTMLElement) {
+  delete el.dataset.fit
+  el.style.removeProperty('--st')
+  if (!window.matchMedia('(min-width: 960px)').matches) return
+  const H = window.innerHeight
+  const h = el.offsetHeight
+  if (h <= H + 1) return
+  const set = (k: string, v: number, u = 'px') => el.style.setProperty(k, `${Number(v.toFixed(4))}${u}`)
+  const open = el.classList.contains('op')
+  // 开场图顶部要让开页眉，这一段不跟着缩
+  const pad = open ? Number.parseFloat(getComputedStyle(el).paddingTop) : 0
+  const z = Math.max(FIT_MIN, (H - pad) / (h - pad))
+  set('--z', z, '')
+  if (open) {
+    const w = el.offsetWidth
+    const mx = Math.max(56, (window.innerWidth - 1280) / 2 + 56)
+    set('--zp', pad / z)
+    set('--zx', (w / z - (w - 2 * mx)) / 2) // 内容宽度不变，两侧留白补足，底色仍然铺满
+  }
+  el.dataset.fit = ''
+  const full = el.offsetHeight
+  set('--zb', full * (z - 1))
+  if (!open) set('--st', Math.min(0, H - full * z))
 }
-watch([me, () => !!site.value], () => { if (import.meta.client) watchLeads() })
-onMounted(() => { watchLeads(); window.addEventListener('resize', fitLeads, { passive: true }) })
-onBeforeUnmount(() => { leadRo?.disconnect(); window.removeEventListener('resize', fitLeads) })
+const fitEls = () => Array.from(deckRef.value?.querySelectorAll<HTMLElement>(FIT_SEL) || [])
+const fitAll = () => fitEls().forEach(fit)
+function onFitResize() { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitAll) }
+async function watchFit() {
+  await nextTick()
+  fitRo?.disconnect()
+  fitRo = new ResizeObserver(es => requestAnimationFrame(() => es.forEach(e => fit(e.target as HTMLElement))))
+  fitEls().forEach(el => fitRo!.observe(el))
+}
+watch([me, () => !!site.value], () => { if (import.meta.client) watchFit() })
+onMounted(() => { watchFit(); window.addEventListener('resize', onFitResize, { passive: true }) })
+onBeforeUnmount(() => { fitRo?.disconnect(); cancelAnimationFrame(fitRaf); window.removeEventListener('resize', onFitResize) })
 
 // ---------- 翻页与定位 ----------
 const deckRef = ref<HTMLElement | null>(null)
@@ -1135,13 +1166,20 @@ onMounted(async () => {
   deckRef.value?.focus({ preventScroll: true }) // 让上下键、空格直接滚动页面
   const u = new URL(window.location.href).searchParams.get('u')
   const hash = window.location.hash.slice(1)
+  const jump = () => {
+    fitAll() // 先定好各页高度再定位
+    const el = hash && document.getElementById(hash)
+    if (el && deckRef.value) deckRef.value.scrollTop = el.offsetTop
+    return !!el
+  }
+  const jumped = jump()
   if (u && /^\d+$/.test(u)) await loadUser(Number(u)) // 嵌在 Wikidot 里时由 ListUsers 填进来
   else if (myWid.value) await loadUser(myWid.value) // 直接打开时用 SCPPER 账号绑定的 Wikidot 用户
   else fetchCurrentUser().catch(() => {}) // 这一页没有公共页眉，登录信息要自己取；取到后由上面的 watch 加载
-  if (hash) {
+  // 个人页要等数据到了才有；这时读者已经开始滑动就不再跳
+  if (hash && !jumped) {
     await nextTick()
-    const el = document.getElementById(hash)
-    if (el && deckRef.value) deckRef.value.scrollTop = el.offsetTop
+    if (!deckRef.value?.scrollTop) jump()
   }
 })
 onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onScroll) })
@@ -1191,8 +1229,9 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('k
 .a26-hd-idx .num { opacity: .65; font-weight: 700; }
 .a26-hd-idx:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 
-.a26-deck { outline: none; position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y proximity; overscroll-behavior: contain; }
-.a26-pg { position: relative; box-sizing: border-box; min-height: 100svh; padding: 76px 0 80px; background: var(--bg); color: var(--fg); scroll-snap-align: start; overflow-x: clip; }
+/* 不用 scroll-snap：多数页比屏幕高，滑到页底再往下时会被吸回去 */
+.a26-deck { outline: none; position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.a26-pg { position: relative; box-sizing: border-box; min-height: 100svh; padding: 76px 0 80px; background: var(--bg); color: var(--fg); overflow-x: clip; }
 .a26-pg.opened, .a26-pg.split { padding: 0; }
 .pg-in { --gut: 20px; }
 .pg-main { margin-top: 40px; }
@@ -1288,6 +1327,8 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('k
   .split .pg-lead, .split.opened .pg-lead { position: static; box-sizing: border-box; padding: 0 clamp(36px, 4vw, 72px) 0 var(--side); }
   /* 左栏内容停在屏幕中间，右栏长的时候跟着滚 */
   .split .pg-lead-in { position: sticky; top: var(--st, 0px); box-sizing: border-box; min-height: 100svh; padding: 92px 0 64px; display: flex; flex-direction: column; justify-content: center; }
+  .a26-deck [data-fit] { transform: scale(var(--z)); transform-origin: 0 0; margin-bottom: var(--zb); }
+  .a26-deck .op[data-fit] { --mx: var(--zx); width: calc(100% / var(--z)); padding-top: var(--zp); }
   .split .pg-main { box-sizing: border-box; min-height: 100svh; padding: 92px var(--side) 88px clamp(40px, 4.6vw, 84px); display: flex; flex-direction: column; justify-content: center; }
 
   .cv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-content: center; column-gap: clamp(48px, 6vw, 96px); max-width: 1280px; width: 100%; margin: 0 auto; padding: 0 56px; box-sizing: border-box; }
@@ -1299,7 +1340,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('k
   .wf { grid-template-columns: repeat(var(--wcols), minmax(0, 1fr)); gap: 4px; }
   .wf i { border-radius: 3px; }
 
-  .bn-ribbon { height: 360px; margin-top: 0; }
+  .bn-ribbon { height: clamp(200px, 100svh - 540px, 360px); margin-top: 0; }
   .bn-ribbon span { font-size: clamp(56px, 6.4vw, 96px); }
   .bn-body { max-width: 1280px; width: 100%; margin: 0 auto; padding: 32px 56px 0; box-sizing: border-box; }
   .bn-name { font-size: 48px; }

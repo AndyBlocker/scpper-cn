@@ -406,7 +406,7 @@ export type A26Open = { bg: string; fg: string; head?: A26Head } & (
   | { ty: 'clock'; hours: number[]; tag: string }
   | { ty: 'blocks'; blocks: A26Block[] }
 )
-export interface A26ContestCard { name: string; /** 主办方的说明图片 */ note?: { src: string; alt: string }; to?: string; from: string; till: string; n: string; s: string; c: string; img?: string; pos?: string; top?: { t: string; t2?: string; to: string; v: string; s: string; by: A26Person[] } }
+export interface A26ContestCard { name: string; /** 主办方的说明图片 */ note?: { src: string; alt: string }; to?: string; from: string; till: string; n: string; s: string; c: string; img?: string; w?: number; h?: number; pos?: string; top?: { t: string; t2?: string; to: string; v: string; s: string; by: A26Person[] } }
 
 export interface A26Page {
   id: string

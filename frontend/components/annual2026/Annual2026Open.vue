@@ -83,7 +83,7 @@
         <div class="ct-a num"><b>{{ c.from }}</b><i /><b>{{ c.till }}</b></div>
         <div class="ct-b" :class="{ im: c.img }">
           <component :is="c.to ? NuxtLink : 'div'" :to="c.to" :target="c.to ? '_blank' : undefined" class="ct-p" tabindex="-1" aria-hidden="true">
-            <img v-if="c.img" :src="c.img" :style="{ objectPosition: c.pos }" alt="" loading="lazy" decoding="async"><span v-else>{{ c.name.match(/“(.+?)”/)?.[1] || c.name.slice(-4) }}</span>
+            <img v-if="c.img" :src="c.img" :width="c.w" :height="c.h" :style="{ objectPosition: c.pos }" alt="" loading="lazy" decoding="async"><span v-else>{{ c.name.match(/“(.+?)”/)?.[1] || c.name.slice(-4) }}</span>
           </component>
           <div class="ct-t">
             <p class="ct-n"><NuxtLink v-if="c.to" :to="c.to" target="_blank">{{ c.name }}</NuxtLink><template v-else>{{ c.name }}</template></p>
@@ -104,7 +104,7 @@
         <p class="pt-c"><NuxtLink :to="o.credit.to" target="_blank">{{ o.credit.t }}</NuxtLink><span><Annual2026People :people="o.credit.by" />{{ o.credit.s }}</span></p>
       </div>
       <div class="pt-s">
-        <NuxtLink v-for="p in o.strip" :key="p.src" :to="p.to" target="_blank"><img :src="p.src" alt="" loading="lazy" decoding="async"><span>{{ p.t }}<small><Annual2026People :people="p.by" />{{ p.s }}</small></span></NuxtLink>
+        <NuxtLink v-for="p in o.strip" :key="p.src" :to="p.to" target="_blank"><img :src="p.src" alt="" loading="lazy" decoding="async"><span>{{ p.t }}<small><Annual2026People :people="p.by" /><span class="pt-n">{{ p.s }}</span></small></span></NuxtLink>
       </div>
     </template>
 
@@ -300,6 +300,7 @@ const clock = computed(() => {
 .pt-s img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pt-s a > span { position: absolute; inset: auto 0 0; padding: 34px 9px 8px; background: linear-gradient(to top, rgba(0, 0, 0, .85), transparent); font-family: var(--a26-disp); font-size: 12px; font-weight: 900; line-height: 1.3; }
 .pt-s small { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-family: var(--a26-sans); font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.pt-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* 桑葚图：每列上方写这一列是什么 */
 .sk-h { margin: 22px 15px 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
