@@ -8,6 +8,8 @@ export interface A26Site {
   v: number
   year: number
   asOf: string
+  /** 生成时间，用来让浏览器在换数据后重新取个人数据 */
+  build?: number
   demo?: boolean
   userCount: number
   totals: {

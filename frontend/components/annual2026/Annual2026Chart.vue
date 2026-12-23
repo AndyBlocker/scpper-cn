@@ -162,6 +162,8 @@ const pie = computed(() => {
     const reach = Math.max(R + 8, 0)
     const inside = Math.min(1, Math.abs(oy - 4) / reach)
     const ox = (right ? 1 : -1) * Math.max(8, reach * Math.sqrt(1 - inside * inside))
+    // 只有一类时起点和终点重合，一段弧画不出来，用两个半圆
+    if (share > .9999) return { ...x, share, d: `M0 ${-R}A${R} ${R} 0 0 1 0 ${R}A${R} ${R} 0 0 1 0 ${-R}Z`, x: 0, y: 4, ox, oy, anchor: right ? 'start' : 'end' }
     return { ...x, share, d: `M0 0L${p(R, a0)}A${R} ${R} 0 ${share > .5 ? 1 : 0} 1 ${p(R, a1)}Z`, x: R * .64 * Math.sin(m), y: -R * .64 * Math.cos(m) + 4, ox, oy, anchor: right ? 'start' : 'end' }
   })
 })

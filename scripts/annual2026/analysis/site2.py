@@ -21,7 +21,7 @@ t = o.groupby('m').agg(n=('page_id', 'size'), deleted=('is_deleted', 'sum'),
 res['orig_monthly_deletion'] = t.reset_index().to_dict('records')
 live = {}
 for yr in (2025, 2026):
-    w = p[p.work & (p.pub_local >= f'{yr}-01-01') & (p.pub_local < f'{yr}-{END_MD}')]
+    w = p[p.work & (p.pub_local >= f'{yr}-01-01') & (p.pub_local < until(yr))]
     live[yr] = dict(live_originals=int((w.original & ~w.is_deleted).sum()), live_translations=int((~w.original & ~w.is_deleted).sum()))
     w9 = w[w.pub_local.dt.month >= 9]
     live[yr]['sep_dec_originals_all'] = int(w9.original.sum())

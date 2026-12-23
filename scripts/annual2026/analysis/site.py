@@ -15,7 +15,7 @@ res = {}
 
 # same-period window: Jan 1 .. Dec 14 (local) for both years
 def in_period(ts, year):
-    return (ts >= pd.Timestamp(f'{year}-01-01')) & (ts < pd.Timestamp(f'{year}-{END_MD}'))
+    return (ts >= pd.Timestamp(f'{year}-01-01')) & (ts < until(year))
 
 # ---------- 0. headline, same period YoY ----------
 head = {}

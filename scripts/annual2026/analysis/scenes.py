@@ -66,7 +66,7 @@ def newcomer_flow(p, v, f, r, u):
     out = dict(cols=[['投票', '发帖', '其他'], DID, [k for k, *_ in DAYS]], links=[[[a, b, n] for (a, b), n in sorted(c.items())] for c in (c1, c2)])
     stay = {}
     for y in (2025, 2026):
-        a, b = pd.Timestamp(f'{y}-01-01'), pd.Timestamp(f'{y}-{END_MD}')
+        a, b = pd.Timestamp(f'{y}-01-01'), until(y)
         q = act if y == 2026 else activity(v, f, r, wid2uid, a, b)
         g = u[(u.first_local >= a) & (u.first_local < b - 90 * DAY)].user_id
         q = q[q.uid.isin(set(g))][['uid', 'd']].drop_duplicates()

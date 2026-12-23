@@ -5,13 +5,13 @@
     <div class="sh-tabs" role="tablist" aria-label="选择图片">
       <button v-for="c in cards" :key="c.key" type="button" role="tab" :aria-selected="c.key === cur" @click="cur = c.key">{{ c.label }}</button>
     </div>
-    <figure class="sh-img" :aria-busy="!url">
+    <figure class="sh-img" :aria-busy="!ready">
       <img v-if="url" :src="url" :alt="`${name} 的 2026 年度总结：${label}`" width="1080" height="1440">
     </figure>
     <div class="sh-act">
-      <button v-if="canShare" type="button" class="pill solid" :disabled="!url" @click="share">分享图片</button>
-      <a v-else class="pill solid" :class="{ off: !url }" :href="url || undefined" :download="file">保存图片</a>
-      <button v-if="canCopy" type="button" class="pill line" :disabled="!url" @click="copyImage">{{ copied === 'img' ? '图片已复制' : '复制图片' }}</button>
+      <button v-if="canShare" type="button" class="pill solid" :disabled="!ready" @click="share">分享图片</button>
+      <a v-else class="pill solid" :class="{ off: !ready }" :href="ready ? url : undefined" :download="file">保存图片</a>
+      <button v-if="canCopy" type="button" class="pill line" :disabled="!ready" @click="copyImage">{{ copied === 'img' ? '图片已复制' : '复制图片' }}</button>
       <button type="button" class="pill line" @click="copyLink">{{ copied === 'link' ? '链接已复制' : '复制链接' }}</button>
       <p v-if="touch && !canShare" class="sh-tip">长按图片也能保存</p>
       <input v-if="manual" class="sh-link" type="text" readonly :value="link" aria-label="个人页链接" @focus="($event.target as HTMLInputElement).select()">
@@ -37,6 +37,8 @@ const cur = ref<A26CardKey>(pickStart())
 const label = computed(() => props.cards.find(c => c.key === cur.value)?.label || '')
 const file = computed(() => `SCP-CN-2026-${props.name}-${label.value}.png`)
 const url = ref('')
+/** 图片是不是当前选中的那张；换图时先停用按钮，免得存到上一张 */
+const ready = ref(false)
 const canShare = ref(false)
 const canCopy = ref(false)
 const touch = ref(false)
@@ -47,11 +49,13 @@ let seq = 0
 
 async function show() {
   const n = ++seq
+  ready.value = false
   const next = await props.make(cur.value)
   if (n !== seq) return
   if (url.value) URL.revokeObjectURL(url.value)
   blob = next
   url.value = next ? URL.createObjectURL(next) : ''
+  ready.value = !!next
 }
 watch(cur, show)
 watch(() => props.make, () => { manual.value = false; if (!props.cards.some(c => c.key === cur.value)) cur.value = pickStart(); show() })

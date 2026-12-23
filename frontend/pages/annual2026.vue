@@ -166,7 +166,7 @@ useHead({
 
 const { $bff } = useNuxtApp()
 const bffBase = normalizeBffBase((useRuntimeConfig().public as any)?.bffBase)
-const { user: authUser } = useAuth()
+const { user: authUser, fetchCurrentUser } = useAuth()
 const { data: siteData, refresh: refreshSite } = await useAsyncData('annual2026-site', () => ($bff as any)('/annual-summary/2026/site.json', { retry: 2, retryDelay: 300 }) as Promise<A26Site>)
 const site = computed(() => siteData.value || null)
 // 服务端那次没取到时，浏览器里再取一次，不让读者停在"暂时无法加载"
@@ -1062,7 +1062,7 @@ async function loadUser(wid: number) {
   userLoading.value = true
   userError.value = null
   try {
-    const data = await ($bff as any)(`/annual-summary/2026/users/${wid}.json`) as A26User
+    const data = await ($bff as any)(`/annual-summary/2026/users/${wid}.json`, { query: { v: site.value?.build || site.value?.asOf } }) as A26User
     if (seq !== userSeq) return
     me.value = data
     noRecord.value = false
@@ -1137,6 +1137,7 @@ onMounted(async () => {
   const hash = window.location.hash.slice(1)
   if (u && /^\d+$/.test(u)) await loadUser(Number(u)) // 嵌在 Wikidot 里时由 ListUsers 填进来
   else if (myWid.value) await loadUser(myWid.value) // 直接打开时用 SCPPER 账号绑定的 Wikidot 用户
+  else fetchCurrentUser().catch(() => {}) // 这一页没有公共页眉，登录信息要自己取；取到后由上面的 watch 加载
   if (hash) {
     await nextTick()
     const el = document.getElementById(hash)

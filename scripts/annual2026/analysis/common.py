@@ -22,8 +22,14 @@ os.makedirs(OUT, exist_ok=True)
 AS_OF = os.environ.get('A26_AS_OF', '2026-12-14')  # 统计截止日（含当天）
 CUTOFF = pd.Timestamp(AS_OF) + pd.Timedelta(days=1)  # 上界（不含）；去年同期用同一月日
 END = str(CUTOFF.date())
-END_MD = END[5:]
-END25 = f'2025-{END_MD}'
+
+
+def until(year):
+    """某年同期的上界（不含）：截止日换成那一年，再加一天；12 月 31 日会进到下一年的 1 月 1 日"""
+    return pd.Timestamp(AS_OF).replace(year=int(year)) + pd.Timedelta(days=1)
+
+
+END25 = str(until(2025).date())
 Y = 2026
 CONTENT = {'scp', '故事', 'goi格式', 'wanderers', '艺术作品', '文章'}
 LANG_TAGS = ['int', 'ru', 'ko', 'fr', 'pl', 'es', 'th', 'jp', 'de', 'it', 'ua', 'pt', 'cs', 'vn', 'cy', 'el', 'eo',

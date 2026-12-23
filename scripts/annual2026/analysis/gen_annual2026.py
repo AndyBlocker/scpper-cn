@@ -58,7 +58,8 @@ def ref_row(pid):
     return dict(title=pi.title[pid], wid=int(pi.wid[pid]), year=int(pi.pub_local[pid].year), kind=pi.kind[pid], **credit(pid))
 
 def day_idx(ts):
-    return (ts.dt.normalize() - START).dt.days
+    """发帖和编辑落在哪一天：和投票一样按 UTC 日期；元旦 0 点到 8 点（UTC 还在去年）算 1 月 1 日"""
+    return ((ts - pd.Timedelta(hours=8)).dt.normalize() - START).dt.days.clip(lower=0)
 
 # ---------------- site.json ----------------
 H25, H26 = site['headline_same_period']['2025'], site['headline_same_period']['2026']
@@ -123,7 +124,7 @@ EXPO = ver['exposure_aligned_votes']
 bname = dict(en='英语', jp='日语', ko='韩语', fr='法语', de='德语', vn='越南语', pl='波兰语', ru='俄语')
 
 SITE = dict(
-    v=1, year=2026, asOf=AS_OF, demo=True,
+    v=1, year=2026, asOf=AS_OF, build=int(pd.Timestamp.now().timestamp()), demo=True,
     totals=dict(
         votes=[H25['votes'], H26['votes']], voters=[H25['voters'], H26['voters']],
         revisions=[H25['revisions'], H26['revisions']], editors=[H25['editors'], H26['editors']],
