@@ -1010,16 +1010,22 @@ function fit(el: HTMLElement) {
   const open = el.classList.contains('op')
   // 开场图顶部要让开页眉，这一段不跟着缩
   const pad = open ? Number.parseFloat(getComputedStyle(el).paddingTop) : 0
-  const z = Math.max(FIT_MIN, (H - pad) / (h - pad))
-  set('--z', z, '')
-  if (open) {
-    const w = el.offsetWidth
-    const mx = Math.max(56, (window.innerWidth - 1280) / 2 + 56)
-    set('--zp', pad / z)
-    set('--zx', (w / z - (w - 2 * mx)) / 2) // 内容宽度不变，两侧留白补足，底色仍然铺满
+  const w = el.offsetWidth
+  const mx = Math.max(56, (window.innerWidth - 1280) / 2 + 56)
+  let z = Math.max(FIT_MIN, (H - pad) / (h - pad))
+  let full = h
+  // 缩完再量一次：Safari 改宽度后图形高度会和原来差十几像素，还高就再收一点
+  for (let i = 0; i < 2; i++) {
+    set('--z', z, '')
+    if (open) {
+      set('--zp', pad / z)
+      set('--zx', (w / z - (w - 2 * mx)) / 2) // 内容宽度不变，两侧留白补足，底色仍然铺满
+    }
+    el.dataset.fit = ''
+    full = el.offsetHeight
+    if (i || full * z <= H + 1 || z === FIT_MIN) break
+    z = Math.max(FIT_MIN, (H - pad) / (full - pad / z))
   }
-  el.dataset.fit = ''
-  const full = el.offsetHeight
   set('--zb', full * (z - 1))
   if (!open) set('--st', Math.min(0, H - full * z))
 }
@@ -1167,9 +1173,12 @@ onMounted(async () => {
   const u = new URL(window.location.href).searchParams.get('u')
   const hash = window.location.hash.slice(1)
   const jump = () => {
-    fitAll() // 先定好各页高度再定位
+    const deck = deckRef.value
     const el = hash && document.getElementById(hash)
-    if (el && deckRef.value) deckRef.value.scrollTop = el.offsetTop
+    // 浏览器自己会先滚到 #；慢设备上脚本来得晚，读者已经滑开就不再拉回去
+    const still = !deck?.scrollTop || (!!el && Math.abs(deck.scrollTop - el.offsetTop) < 120)
+    fitAll() // 先定好各页高度再定位
+    if (el && deck && still) deck.scrollTop = el.offsetTop
     return !!el
   }
   const jumped = jump()
