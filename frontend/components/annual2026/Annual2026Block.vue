@@ -230,7 +230,7 @@
 
     <!-- 词墙：字越大，数字越大 -->
     <ul v-else-if="b.ty === 'wall'" class="wl" :class="{ em: b.emoji }">
-      <li v-for="w in b.items" :key="w.k" :style="{ '--s': wallScale(w.n, b.items) }">
+      <li v-for="w in b.items" :key="w.k" :style="{ '--s': wallScale(w.n, b.items), '--len': textLen(w.k) }">
         <span class="wl-k">{{ w.k }}</span><span class="wl-n num">{{ fmtInt(w.n) }}</span>
       </li>
     </ul>
@@ -672,9 +672,10 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 
 /* +1 方块 */
 .wl.em .wl-k { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
-.wl { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; row-gap: 2px; }
+/* 字号不超过一行放得下的大小（--len 是估算的字宽，44px 留给次数），长词不折行 */
+.wl { container-type: inline-size; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; row-gap: 2px; }
 .wl li { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; }
-.wl-k { font-family: var(--a26-disp); font-weight: 900; line-height: 1.16; letter-spacing: -.01em; font-size: calc(20px + var(--s) * 40px); overflow-wrap: anywhere; }
+.wl-k { font-family: var(--a26-disp); font-weight: 900; line-height: 1.16; letter-spacing: -.01em; font-size: min(calc(20px + var(--s) * 40px), calc((100cqw - 44px) / var(--len))); overflow-wrap: anywhere; }
 .wl-n { font-size: 12px; font-weight: 700; opacity: .7; }
 
 .bk { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 16px; row-gap: 12px; }
@@ -750,7 +751,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
   .hb-k { font-size: 14px; }
   .ls-t > a, .ls-t > span { font-size: 17px; }
   .wl { column-gap: 22px; row-gap: 4px; }
-  .wl-k { font-size: calc(26px + var(--s) * 58px); }
+  .wl-k { font-size: min(calc(26px + var(--s) * 58px), calc((100cqw - 44px) / var(--len))); }
   .wl-n { font-size: 14px; }
   .bk { column-gap: 22px; row-gap: 16px; }
   .bk i { --fs: calc(26px + var(--s) * 58px); }
