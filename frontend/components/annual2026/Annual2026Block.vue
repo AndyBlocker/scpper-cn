@@ -158,7 +158,7 @@
 
     <div v-else-if="b.ty === 'photos'" class="ph">
       <NuxtLink v-for="g in b.items" :key="g.src" :to="g.to" target="_blank" :style="{ '--r': (g.w / g.h).toFixed(3) }">
-        <img :src="g.src" :width="g.w" :height="g.h" alt="" loading="lazy" decoding="async"><span>{{ g.t }}<small v-if="g.s"><Annual2026People v-if="g.by" :people="g.by" :size="16" />{{ g.s }}</small></span>
+        <img :src="g.src" :width="g.w" :height="g.h" alt="" loading="lazy" decoding="async"><span>{{ g.t }}<small v-if="g.s"><Annual2026People v-if="g.by" :people="g.by" :size="16" /><span class="ph-n">{{ g.s }}</span></small></span>
       </NuxtLink>
     </div>
 
@@ -576,12 +576,13 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 
 /* 单篇海报 */
 .po { display: flex; flex-direction: column; min-height: 230px; box-sizing: border-box; padding: 18px 20px; border-radius: 18px; text-decoration: none; container-type: inline-size; }
-/* 照片墙：每行等高，宽度按比例分配，两端对齐 */
+/* 照片墙：基准宽度和伸展都按宽高比分配，同一行自然等高、两端对齐，图不裁切；只有一张的行限制高度。伸展系数乘 10，免得一行合计不足 1 时占不满 */
 .ph { --h: 118px; display: flex; flex-wrap: wrap; gap: 6px; }
-.ph a { position: relative; flex: var(--r) 1 calc(var(--r) * var(--h)); height: var(--h); overflow: hidden; border-radius: 6px; background: #2a2a2a; color: #fff; }
+.ph a { position: relative; box-sizing: border-box; flex: calc(var(--r) * 10) 1 calc(var(--r) * var(--h)); aspect-ratio: var(--r); max-height: calc(var(--h) * 2.4); overflow: hidden; border-radius: 6px; background: #2a2a2a; color: #fff; }
 .ph img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
 .ph a > span { position: absolute; inset: auto 0 0; padding: 22px 8px 6px; background: linear-gradient(to top, rgba(0, 0, 0, .78), transparent); font-family: var(--a26-disp); font-size: 11px; font-weight: 900; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph small { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-family: var(--a26-sans); font-size: .82em; font-weight: 700; }
+.ph-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ph a:hover img { transform: scale(1.05); }
 /* 头像墙 */
 .aw { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-flow: dense; gap: 7px; }
@@ -594,7 +595,7 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 .aw a:hover img { transform: scale(1.12); }
 .aw-more { display: grid; place-items: center; aspect-ratio: 1; background: #0e0e0e; color: #fff; font-size: 13px; font-weight: 900; }
 .aw-more.long { font-size: 11px; }
-@media (min-width: 600px) { .aw:not(.few, .mid) { grid-template-columns: repeat(11, minmax(0, 1fr)); } }
+@media (min-width: 600px) { .ph { --h: 150px; } .aw:not(.few, .mid) { grid-template-columns: repeat(11, minmax(0, 1fr)); } }
 .vt-img { display: block; width: min(100%, 360px); margin-top: 10px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 10px; overflow: hidden; }
 .vt-img img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 22%; }
 .po.full { min-height: 52svh; }

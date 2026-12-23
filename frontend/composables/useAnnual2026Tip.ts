@@ -11,11 +11,14 @@ export function useAnnual2026Tip() {
   onMounted(() => window.addEventListener('pointerdown', onDown, { capture: true, passive: true }))
   onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, { capture: true }))
   function show(ev: PointerEvent | MouseEvent, d: A26TipData | null) {
-    const box = (ev.currentTarget as HTMLElement).closest<HTMLElement>('[data-tip]')?.getBoundingClientRect()
-    if (!d || !box) { tip.value = null; return }
-    const x = ev.clientX - box.left
-    const y = ev.clientY - box.top
-    tip.value = { ...d, x: Math.max(8, Math.min(box.width - 8, x)), y, below: ev.clientY < 190 }
+    const host = (ev.currentTarget as HTMLElement).closest<HTMLElement>('[data-tip]')
+    const box = host?.getBoundingClientRect()
+    if (!d || !host || !box) { tip.value = null; return }
+    // 外层可能按屏幕高度缩小过，屏幕坐标要换回容器自己的坐标
+    const z = box.width / host.offsetWidth || 1
+    const x = (ev.clientX - box.left) / z
+    const y = (ev.clientY - box.top) / z
+    tip.value = { ...d, x: Math.max(8, Math.min(host.offsetWidth - 8, x)), y, below: ev.clientY < 190 }
   }
   return {
     tip,
