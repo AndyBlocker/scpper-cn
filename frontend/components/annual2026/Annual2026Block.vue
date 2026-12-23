@@ -267,7 +267,7 @@ import { fmtInt } from '~/composables/useAnnual2026'
 
 const props = defineProps<{ b: A26Block }>()
 
-const CHARTS = new Set<string>(['pie', 'stream', 'orbs', 'curves', 'bend', 'sheets', 'spines', 'gauges', 'says', 'shelf', 'rings', 'decades', 'zoo', 'reps'] satisfies A26ChartBlock['ty'][])
+const CHARTS = new Set<string>(['pie', 'stream', 'orbs', 'bend', 'sheets', 'spines', 'gauges', 'says', 'shelf', 'rings', 'decades', 'vline', 'zoo', 'reps'] satisfies A26ChartBlock['ty'][])
 const isChart = (b: A26Block): b is A26ChartBlock & { lead?: boolean } => CHARTS.has(b.ty)
 
 const subSegs = computed(() => {

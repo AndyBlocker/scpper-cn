@@ -207,9 +207,8 @@ SITE['kwic'] = kwic(live26, _txt, KW_SITE['works']['wall'][0][0], PICKS['kwic'],
 _animal = {scenes.ANIMAL_NAME[e]: yes for e, yes, _ in scenes.ANIMAL}
 SITE['reps'] = dict(animals=reps(live26, _txt, PICKS['reps']['animals'], _animal.__getitem__, work_row), words=reps(live26, _txt, PICKS['reps']['words'], str, work_row))
 SITE['links'] = links(p, live26, ref_row)
-SITE['inWorks'] = scenes.in_works(live26, who)
+SITE['inWorks'] = scenes.in_works(live26, who, work_row)
 SITE['coauthors'] = scenes.coauthors(live26, person_of, work_row)
-SITE['curves'] = scenes.curves(p, v, live26, work_row)
 SITE['trending'] = trending(p, live26, PICKS['words'], work_row, row_of)
 # 每场竞赛分数最高的参赛作品
 _ce = ce[~ce.is_deleted].sort_values(['rating', 'page_id'], ascending=[False, True])

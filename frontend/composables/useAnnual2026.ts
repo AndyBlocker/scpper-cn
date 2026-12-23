@@ -76,7 +76,6 @@ export interface A26Site {
   inWorks?: A26InWorks
   coauthors?: A26Coauthors
   /** 分数最高的几篇原创今年的分数：from 是发布日（1 月 1 日 = 0），每 step 天一个点，最后一个点是截止日 */
-  curves?: (A26Work & { from: number; step: number; s: number[] })[]
   /** 每篇作品配图的主色 [颜色, 页面, 标题]：color 按色相排，gray 是黑白灰 */
   trending?: A26Trending
   userDist?: { activeDays: A26Dist | null; votes: A26Dist | null; posts: A26Dist | null; reencounterUsers: number; users: number }
@@ -86,7 +85,7 @@ export interface A26Rate { rate: number; n: number; ci: Pair }
 /** 桑葚图：cols 是每一列的节点，links = [起点序号, 终点序号, 数量]；三列时是两层 */
 export interface A26Flow { cols: string[][]; links: [number, number, number][] | [number, number, number][][] }
 /** 原创正文里写到的东西：colors = [名字, 色值, 次数, 篇数]；clock 是 24 个钟点各自的 [页面, 标题, 作者, 原文写法]；years / zoo 是篇数 */
-export interface A26InWorks { n: number; colors: [string, string, number, number][]; clock: [number, string, string, string][][]; years: Pair[]; zoo: [string, string, number][] }
+export interface A26InWorks { n: number; colors: [string, string, number, number][]; clock: [number, string, string, string][][]; years: Pair[]; /** 1900 年以前和 2099 年以后，按时段计篇数 */ eras?: [string, number][]; /** 写到最早和最晚年份的作品 */ ends?: (A26Work & { y: number })[]; zoo: [string, string, number][] }
 export interface A26CoLayout { w: number; h: number; at: [number, number, number][] }
 /** people：n 是合著篇数，d 是合作过的人数；edges = [人, 人, 一起写的篇数] */
 export interface A26Coauthors {
@@ -369,7 +368,6 @@ export type A26ChartBlock =
   | { ty: 'pie'; items: Share[]; out?: boolean }
   | { ty: 'stream'; items: { k: string; c: string; v: number[] }[]; labels: string[]; ht?: number }
   | { ty: 'orbs'; items: { k: string; a: number; b: number; c: string }[]; aLabel: string; bLabel: string }
-  | { ty: 'curves'; items: { t: string; to: string; v: string; c: string; from: number; step: number; s: number[] }[]; days: number; labels: string[] }
   | { ty: 'bend'; items: { k: string; v: number; label: string }[] }
   /** n 是纸的张数 */
   | { ty: 'sheets'; items: { k: string; n: number; label: string; c: string }[] }
@@ -377,7 +375,9 @@ export type A26ChartBlock =
   | { ty: 'gauges'; items: Share[] }
   | { ty: 'says' | 'shelf'; items: { k: string; n: number }[] }
   | { ty: 'rings'; items: Share[] }
-  | { ty: 'decades'; items: Pair[]; hi: number[] }
+  | { ty: 'decades'; items: Pair[]; hi: number[]; eras?: [string, number][] }
+  /** 竖着的折线；months 是每月第一天的序号，at 是要标出的日子 */
+  | { ty: 'vline'; values: number[]; months: { k: number; i: number }[]; at: { i: number; label: string }[] }
   | { ty: 'zoo'; items: [string, string, number][] }
   | { ty: 'reps'; items: { k: string; icon?: string; works: A26Row[] }[] }
 
@@ -390,9 +390,9 @@ export type A26Open = { bg: string; fg: string; head?: A26Head } & (
   | { ty: 'slots'; start: number; slots: [number, number, number, number, string][]; subs: Record<string, string>; legend: { k: string; n?: number; c: string }[] }
   | { ty: 'bands'; items: { q: string; t: string; to: string; s: string; by: A26Person[]; bg: string; fg: string }[] }
   | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
-  | { ty: 'books'; legend: { k: string; c: string }[]; books: { m: number; h: number; c: string; to: string; t: string }[] }
+  | { ty: 'books'; legend: { k: string; c: string }[]; months: { m: number; books: { h: number; c: string; to: string; t: string }[] }[] }
   | { ty: 'towers'; k: string; items: { t: string; to: string; v: string; n: number; by: A26Person[]; s: string; c: string }[] }
-  | { ty: 'piles'; books: number; /** 固定排成 6 摞 */ wall?: boolean }
+  | { ty: 'pile'; sets: number; stats: { k: string; v: string; u: string; t?: string; t2?: string; to?: string; s?: string; by?: A26Person[] }[] }
   | { ty: 'contests'; items: A26ContestCard[] }
   | { ty: 'kwic'; kwic: NonNullable<A26Site['kwic']> }
   | { ty: 'photo'; word: string; src: string; chip: string; credit: { t: string; to: string; s: string; by: A26Person[] }; strip: { src: string; t: string; to: string; s: string; by: A26Person[] }[] }
@@ -404,7 +404,7 @@ export type A26Open = { bg: string; fg: string; head?: A26Head } & (
   | { ty: 'clock'; hours: number[]; tag: string }
   | { ty: 'blocks'; blocks: A26Block[] }
 )
-export interface A26ContestCard { name: string; to?: string; from: string; till: string; n: string; s: string; c: string; img?: string; pos?: string; top?: { t: string; t2?: string; to: string; v: string; s: string; by: A26Person[] } }
+export interface A26ContestCard { name: string; /** 主办方的说明图片 */ note?: { src: string; alt: string }; to?: string; from: string; till: string; n: string; s: string; c: string; img?: string; pos?: string; top?: { t: string; t2?: string; to: string; v: string; s: string; by: A26Person[] } }
 
 export interface A26Page {
   id: string

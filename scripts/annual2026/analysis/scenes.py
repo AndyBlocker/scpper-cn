@@ -108,7 +108,36 @@ ANIMAL = [('🐱', '猫', '猫头鹰|猫眼|熊猫|猫腻|照猫画虎|豹猫'),
 ANIMAL_NAME = dict(zip([a for a, *_ in ANIMAL], '猫 狗 鸟 鱼 老鼠 兔子 蛇 狼 蝴蝶 蜘蛛 狐狸 猴子 鲨鱼 鲸 熊 羊 鹿 青蛙 老虎 蜜蜂 狮子'.split()))
 
 
-def in_works(live, who):
+# 年份的三种写法：“1990 年”“2026/3/4”“一九九〇年”；不足四位的和超过一万的要写明“公元”（或带月份）
+_YEAR = re.compile(r'(公元前|西元前|(?<=[(（~～—\-])前|公元|西元)?\s*(?<!\d)(?<!-CN-)(\d{1,5})\s*年(?!级|代)(前|的历史|来|\s*\d{1,2}\s*月)?')
+_DATE = re.compile(r'(?<![\d/.\-])([1-9]\d{3})([/.\-])(\d{1,2})\2(\d{1,2})(?![\d/\-])')
+_HAN_YEAR = re.compile(r'(?<![零〇○一二三四五六七八九十百千万])([一二][零〇○一二三四五六七八九]{3})\s*年(?!级|代)')
+_HAN_DIGIT = {**{c: i for i, c in enumerate('〇一二三四五六七八九')}, '零': 0, '○': 0}
+# 这些字后面的“N 年”是时长或虚构的历法，不是年份
+_NOT_YEAR = re.compile(r'(第|蚁历|星历|纪元|AtG|过去|最近的?|距今约?|(?<!大)约为?|近|隔|至少|运转|寿命为|共计|大概|这个|文明的|人类的|繁衍了|历经|经过|长达|超过|整整|已有)\s*$')
+ERAS = [('公元前', -99999, -1), ('1–999', 1, 999), ('1000–1799', 1000, 1799), ('1800–1899', 1800, 1899), ('2100–2999', 2100, 2999), ('3000–', 3000, 99999)]
+
+
+def years_of(x):
+    """一篇正文里写到的年份，公元前为负数"""
+    out = set()
+    for m in _YEAR.finditer(x):
+        pre, y, post = m[1] or '', int(m[2]), (m[3] or '').strip()
+        if pre.endswith('前'): out.add(-y); continue
+        if not pre:
+            head = x[max(0, m.start() - 6):m.start()]
+            if not 1000 <= y <= 9999 and not (y > 9999 and '月' in post): continue
+            if _NOT_YEAR.search(head) or post in ('的历史', '来') or (post == '前' and not re.search(r'(直至|于|在)\s*$', head)): continue
+        out.add(y)
+    for m in _DATE.finditer(x):
+        if 1 <= int(m[3]) <= 12 and 1 <= int(m[4]) <= 31 and not _NOT_YEAR.search(x[max(0, m.start() - 6):m.start()]): out.add(int(m[1]))
+    for h in _HAN_YEAR.findall(x):
+        if h not in ('一二三四', '二三四五'): out.add(int(''.join(str(_HAN_DIGIT[c]) for c in h)))
+    out.discard(0)
+    return out
+
+
+def in_works(live, who, work_row):
     """今年原创作品的正文里写到的颜色（次数）、钟点、年份、动物（篇数）"""
     t = pd.read_csv(os.path.join(DS, 'works_text.csv.gz'), usecols=['page_id', 'txt'])
     o = live[live.original].set_index('page_id')
@@ -119,7 +148,7 @@ def in_works(live, who):
     colors.sort(key=lambda x: -x[2])
 
     clock = [dict() for _ in range(24)]
-    years = collections.Counter()
+    years, eras, ends = collections.Counter(), collections.Counter(), []
     for i, x in zip(t.page_id, t.txt):
         for a, b in _CLOCK.findall(x):
             h = _CN.get(b) or (int(b) if b.isdigit() else 99)
@@ -128,8 +157,10 @@ def in_works(live, who):
             if a in ('深夜', '半夜', '夜里', '午夜') and 8 <= h < 12: h += 12
             if a in ('深夜', '半夜', '夜里', '午夜', '凌晨', '晚上') and h in (12, 24): h = 0
             clock[h % 24].setdefault(i, f'{a}{b}点')
-        for y in {int(y) for y in re.findall(r'(?<!\d)(\d{4})\s*年(?!级)', x)}:
-            if 1900 <= y < 2050: years[y] += 1
+        ys = years_of(x)
+        years.update(y for y in ys if 1900 <= y < 2100)
+        eras.update(k for k, a, b in ERAS if any(a <= y <= b for y in ys))
+        if ys: ends += [(min(ys), i), (max(ys), i)]
     rows = [[[int(o.wid[i]), o.title[i], who(o.creators[i]), w] for i, w in sorted(c.items(), key=lambda q: (o.pub_local[q[0]], q[0]))] for c in clock]
 
     zoo = []
@@ -137,8 +168,12 @@ def in_works(live, who):
         x = t.txt.str.replace(no, '', regex=True) if no else t.txt
         zoo.append([e, ANIMAL_NAME[e], int(x.str.contains(yes).sum())])
     zoo.sort(key=lambda x: -x[2])
-    print('colors', colors[:4], 'clock', [len(c) for c in rows], 'years', years.most_common(4), 'zoo', [(b, n) for _, b, n in zoo])
-    return dict(n=len(t), colors=colors, clock=rows, years=[[y, years[y]] for y in range(1900, 2050) if years[y]], zoo=zoo)
+    row = {r.page_id: r for r in live[live.page_id.isin({i for _, i in ends})].itertuples()}
+    ends = [dict(y=y, **work_row(row[i])) for y, i in (min(ends), max(ends, key=lambda q: (q[0], -q[1])))]
+    print('years', years.most_common(4), 'eras', dict(eras), 'ends', [(e['y'], e['title']) for e in ends])
+    print('colors', colors[:4], 'clock', [len(c) for c in rows], 'zoo', [(b, n) for _, b, n in zoo])
+    return dict(n=len(t), colors=colors, clock=rows, years=[[y, years[y]] for y in range(1900, 2100) if years[y]],
+                eras=[[k, eras[k]] for k, *_ in ERAS], ends=ends, zoo=zoo)
 
 
 # ---------- 合著 ----------
@@ -224,20 +259,6 @@ def _net(cnt, ids, edges, w, h, r0, r1):
     lo, hi = (q - R[:, None]).min(0) - 3, (q + R[:, None]).max(0) + 3
     q -= lo
     return dict(w=round(float(hi[0] - lo[0])), h=round(float(hi[1] - lo[1])), at=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, y), z in zip(q, R)])
-
-
-# ---------- 涨分曲线、配图主色 ----------
-def curves(p, v, live, work_row, top=5, step=3):
-    """分数最高的几篇原创今年的分数变化：from 是发布日（1 月 1 日 = 0），s 每 step 天取一次当天结束时的分数，最后一个是截止日"""
-    end = (CUTOFF - START).days - 1
-    out = []
-    for r in live[live.original].sort_values(['rating', 'page_id'], ascending=[False, True]).head(top).itertuples():
-        y = v[v.page_id == r.page_id].sort_values(['who', 'd'], kind='stable')
-        dl = y.dir - y.groupby('who').dir.shift().fillna(0)
-        a = int((r.pub_local.normalize() - START).days)
-        s = dl.groupby((y.d - START).dt.days.clip(lower=a)).sum().cumsum().reindex(range(a, end + 1)).ffill().fillna(0)
-        out.append({'from': a, 'step': step, 's': [int(x) for x in s.iloc[::step]] + ([int(s.iloc[-1])] if (len(s) - 1) % step else []), **work_row(r)})
-    return out
 
 
 def object_class(g):

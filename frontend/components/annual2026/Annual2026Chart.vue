@@ -35,16 +35,6 @@
     </ul>
   </div>
 
-  <!-- 多条折线：横轴是一年，右端直接写名字 -->
-  <div v-else-if="b.ty === 'curves'" class="cu">
-    <div class="cu-p">
-      <i v-for="g in curves.grid" :key="g.v" class="cu-g" :style="{ top: `${g.y}%` }"><b class="num">{{ g.v }}</b></i>
-      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path v-for="l in curves.lines" :key="l.to" :d="l.d" :stroke="l.c" /></svg>
-      <NuxtLink v-for="l in curves.lines" :key="l.to" :to="l.to" target="_blank" :style="{ top: `calc(${l.y}% + ${l.dy}px)` }"><i :style="{ background: l.c }" /><span>{{ l.t }}</span><b class="num">{{ l.v }}</b></NuxtLink>
-    </div>
-    <div class="ax"><span v-for="l in b.labels" :key="l">{{ l }}</span></div>
-  </div>
-
   <!-- 一条折线：看高低起伏，点上写数值 -->
   <div v-else-if="b.ty === 'bend'" class="be" role="img" :aria-label="b.items.map(x => `${x.k} ${x.label}`).join('，')">
     <div class="be-p">
@@ -99,11 +89,22 @@
   <!-- 年份表：一行十年，圆的面积是篇数 -->
   <div v-else-if="b.ty === 'decades'" class="de" data-tip>
     <span /><span v-for="d in 10" :key="d" class="de-c num">{{ d - 1 }}</span>
+    <template v-for="e in eraRows.slice(0, 4)" :key="e.k"><span class="de-y num">{{ e.k }}</span><span class="de-e"><i :style="{ '--d': e.d }" /><b class="num">{{ e.n }}</b></span></template>
     <template v-for="r in decades" :key="r.y">
       <span class="de-y num">{{ r.y }}</span>
-      <span v-for="c in r.cells" :key="c.y" class="de-d" @pointermove="c.n && onMove($event, () => ({ t: `${c.y} 年`, v: `${c.n} 篇` }))" @pointerleave="onLeave" @click="c.n && onClick($event, () => ({ t: `${c.y} 年`, v: `${c.n} 篇` }))"><i v-if="c.n" :class="{ hi: c.hi }" :style="{ width: `${c.d}%` }" /></span>
+      <span v-for="c in r.cells" :key="c.y" class="de-d" @pointermove="c.n && onMove($event, () => ({ t: `${c.y} 年`, v: `${c.n} 篇` }))" @pointerleave="onLeave" @click="c.n && onClick($event, () => ({ t: `${c.y} 年`, v: `${c.n} 篇` }))"><i v-if="c.n" :class="{ hi: c.hi }" :style="{ '--d': c.d }" /></span>
     </template>
+    <template v-for="e in eraRows.slice(4)" :key="e.k"><span class="de-y num">{{ e.k }}</span><span class="de-e"><i :style="{ '--d': e.d }" /><b class="num">{{ e.n }}</b></span></template>
     <Annual2026Tip :tip="tip" />
+  </div>
+
+  <!-- 竖着的折线：时间从上往下，竖屏用 -->
+  <div v-else-if="b.ty === 'vline'" class="vl" role="img" :aria-label="b.at.map(x => x.label).join('，')">
+    <span v-for="m in b.months" :key="m.k" class="vl-m" :style="{ top: `${(m.i / b.values.length) * 100}%` }"><b class="num">{{ m.k }}</b>月</span>
+    <div class="vl-p">
+      <svg :viewBox="`0 0 100 ${b.values.length}`" preserveAspectRatio="none" aria-hidden="true"><path :d="vline.d" /><path :d="vline.line" class="s" /></svg>
+      <template v-for="x in vline.at" :key="x.label"><i :style="{ left: `${x.x}%`, top: `${x.y}%` }" /><span class="num" :style="{ left: `${x.x}%`, top: `${x.ly}%` }">{{ x.label }}</span></template>
+    </div>
   </div>
 
   <ul v-else-if="b.ty === 'zoo'" class="zo">
@@ -189,23 +190,6 @@ const stream = computed(() => {
 
 const orbMax = computed(() => (props.b.ty === 'orbs' ? Math.max(1, ...props.b.items.flatMap(x => [x.a, x.b])) : 1))
 
-const curves = computed(() => {
-  const b = props.b
-  if (b.ty !== 'curves') return { grid: [], lines: [] }
-  const top = Math.max(1, ...b.items.flatMap(x => x.s)) * 1.04
-  const y = (v: number) => 100 - (v / top) * 100
-  const step = top > 400 ? 200 : top > 150 ? 100 : 50
-  const lines = b.items.map((l) => {
-    const end = b.days - 1
-    const pts = l.s.map((v, i) => `${((Math.min(end, l.from + i * l.step) / end) * 1000).toFixed(1)} ${y(v).toFixed(2)}`)
-    return { ...l, d: `M${pts.join('L')}`, y: y(l.s[l.s.length - 1] || 0), dy: 0 }
-  })
-  // 右端的名字至少隔开 22px（图高按 420px 估算）
-  let last = -99
-  for (const l of [...lines].sort((p, q) => p.y - q.y)) { const at = Math.max((l.y / 100) * 420, last + 22); l.dy = at - (l.y / 100) * 420; last = at }
-  return { grid: Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => ({ v: i * step, y: y(i * step) })), lines }
-})
-
 const bend = computed(() => {
   const b = props.b
   if (b.ty !== 'bend') return []
@@ -228,7 +212,26 @@ const decades = computed(() => {
   if (b.ty !== 'decades') return []
   const m = new Map(b.items)
   const max = Math.max(1, ...m.values())
-  return Array.from({ length: 15 }, (_, r) => ({ y: 1900 + r * 10, cells: Array.from({ length: 10 }, (_, c) => { const y = 1900 + r * 10 + c; const n = m.get(y) || 0; return { y, n, hi: b.hi.includes(y), d: Math.max(12, 100 * Math.sqrt(n / max)).toFixed(1) } }) }))
+  return Array.from({ length: 20 }, (_, r) => ({ y: 1900 + r * 10, cells: Array.from({ length: 10 }, (_, c) => { const y = 1900 + r * 10 + c; const n = m.get(y) || 0; return { y, n, hi: b.hi.includes(y), d: Math.max(.12, Math.sqrt(n / max)).toFixed(3) } }) }))
+})
+const eraRows = computed(() => {
+  const b = props.b
+  if (b.ty !== 'decades') return []
+  const max = Math.max(1, ...b.items.map(x => x[1]))
+  return (b.eras || []).map(([k, n]) => ({ k, n, d: Math.sqrt(n / max).toFixed(3) }))
+})
+
+// 最高的一天占到 66% 宽，右边留给标签；挨得近的标签上下错开
+const vline = computed(() => {
+  const b = props.b
+  if (b.ty !== 'vline') return { d: '', line: '', at: [] }
+  const n = b.values.length
+  const max = Math.max(1, ...b.values)
+  const x = (v: number) => (v / max) * 66
+  const line = `M${b.values.map((v, i) => `${x(v).toFixed(2)} ${i + .5}`).join('L')}`
+  const at = b.at.map(p => ({ label: p.label, x: x(b.values[p.i] || 0), y: ((p.i + .5) / n) * 100, ly: ((p.i + .5) / n) * 100 }))
+  for (let i = 1; i < at.length; i++) { const lack = 3.4 - (at[i]!.ly - at[i - 1]!.ly); if (lack > 0) { at[i - 1]!.ly -= lack / 2; at[i]!.ly += lack / 2 } }
+  return { d: `M0 .5L${line.slice(1)}L0 ${n - .5}Z`, line, at }
 })
 </script>
 
@@ -281,19 +284,6 @@ const decades = computed(() => {
 .ob-t b { display: block; font-size: 20px; }
 .ob-t small { font-size: 12px; font-weight: 800; opacity: .65; }
 
-.cu { --r: 142px; }
-.cu-p { position: relative; height: 420px; margin: 10px var(--r) 0 30px; }
-.cu-p svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cu path { fill: none; stroke-width: 4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.cu-g { position: absolute; left: 0; right: 0; height: 1px; background: color-mix(in srgb, currentColor 18%, transparent); }
-.cu-g b { position: absolute; right: calc(100% + 7px); top: -.65em; font-size: 11px; font-style: normal; font-weight: 800; }
-.cu a { position: absolute; left: calc(100% + 7px); width: calc(var(--r) - 7px); display: flex; align-items: center; gap: 5px; transform: translateY(-50%); color: inherit; font-family: var(--a26-disp); font-size: 11px; font-weight: 900; line-height: 1.2; text-decoration: none; }
-.cu a:hover span { text-decoration: underline; text-underline-offset: 3px; }
-.cu a i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.cu a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cu a b { font-size: 12px; }
-.cu .ax { display: flex; justify-content: space-between; margin: 10px var(--r) 0 30px; }
-
 .be-p { position: relative; height: 190px; margin: 40px 0 0; }
 .be svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .be polyline { fill: none; stroke: currentColor; stroke-width: 5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
@@ -335,18 +325,47 @@ const decades = computed(() => {
 .ri { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; align-items: center; }
 .ri circle { stroke: #fff; stroke-width: 1.6; }
 
-.de { position: relative; max-width: 470px; display: grid; grid-template-columns: 42px repeat(10, minmax(0, 1fr)); align-items: center; }
+.de { position: relative; max-width: 470px; display: grid; grid-template-columns: max-content repeat(10, minmax(0, 1fr)); align-items: center; }
 .de-c { padding-bottom: 5px; font-size: 12px; font-weight: 800; text-align: center; }
-.de-y { font-size: 13px; font-weight: 900; }
+.de-y { padding-right: 10px; font-size: 13px; font-weight: 900; white-space: nowrap; }
 .de-d { aspect-ratio: 1; display: grid; place-items: center; }
-.de-d i { aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.de-d i { width: calc(100% * var(--d)); aspect-ratio: 1; border-radius: 50%; background: currentColor; }
 .de-d i.hi { background: #f07b5a; }
+.de-e { grid-column: 2 / -1; container-type: inline-size; height: 26px; display: flex; align-items: center; gap: 7px; }
+.de-e i { flex: none; --c: 10cqw; width: calc(var(--c) * var(--d)); aspect-ratio: 1; margin-left: calc((10cqw - var(--c) * var(--d)) / 2); border-radius: 50%; background: currentColor; }
+.de-e b { font-size: 12px; font-weight: 800; }
+
+
+.vl { position: relative; height: max(440px, calc(100svh - 236px)); padding-left: 46px; }
+.vl-m { position: absolute; left: 0; font-size: 11px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.vl-m b { margin-right: 1px; font-size: 17px; font-weight: 900; }
+.vl-p { position: relative; height: 100%; }
+.vl svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.vl path { fill: #5bbde6; }
+.vl path.s { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.vl i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #0e0e0e; box-shadow: 0 0 0 2px currentColor; }
+.vl-p span { position: absolute; transform: translate(14px, -50%); font-size: 13px; font-weight: 900; white-space: nowrap; }
 
 .zo { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 14px 20px; }
 .zo li { display: grid; justify-items: center; line-height: 1.15; }
 .zo i { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-size: calc(24px + var(--s) * 58px); font-style: normal; line-height: 1.15; }
 .zo span { font-family: var(--a26-disp); font-size: calc(12px + var(--s) * 9px); font-weight: 900; }
 .zo b { font-size: calc(12px + var(--s) * 9px); font-weight: 900; }
+
+/* 竖屏的平板和窄窗口：年份表拉满宽度，图标按屏高放大 */
+@media (min-width: 600px) and (max-width: 959px) {
+  .vl { padding-left: 64px; }
+  .vl-m { font-size: 14px; }
+  .vl-m b { font-size: 23px; }
+  .vl-p span { font-size: 18px; }
+  .de { max-width: none; }
+  .de-d { aspect-ratio: auto; height: 35px; }
+  .de-d i { width: calc(35px * var(--d)); }
+  .de-e i { --c: 35px; }
+  .zo { min-height: calc(100svh - 330px); align-content: space-between; gap: 18px 30px; }
+  .zo i { font-size: calc(3.4svh + var(--s) * 8.4svh); }
+  .zo span, .zo b { font-size: calc(14px + var(--s) * 12px); }
+}
 
 
 @media (min-width: 960px) {
@@ -356,11 +375,6 @@ const decades = computed(() => {
   .sm-k { font-size: 24px; }
   .sm-k b { font-size: 20px; }
   .ax { font-size: 14px; }
-  .cu { --r: 300px; }
-  .cu a { gap: 9px; font-size: 16px; }
-  .cu a i { width: 12px; height: 12px; }
-  .cu a b { font-size: 18px; }
-  .cu-g b { font-size: 13px; }
   .be-p { height: 240px; }
   .be-p b { font-size: 23px; }
   .ga { gap: 28px 16px; }

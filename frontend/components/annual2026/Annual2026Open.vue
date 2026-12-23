@@ -38,15 +38,18 @@
       <Annual2026Block :b="{ ty: 'tree', items: o.items, fill: true }" />
     </div>
 
-    <!-- 书架：一本是一篇，按发布时间从左到右排 -->
-    <div v-else-if="o.ty === 'books'" class="bk">
+    <!-- 书架：一个月一层，放不下的另起一层 -->
+    <div v-else-if="o.ty === 'books'" class="bk" :style="{ '--n': SHELF_MAX, '--rows': shelves.length, '--half': Math.ceil(shelves.length / 2) }">
       <ul class="op-lg"><li v-for="l in o.legend" :key="l.k"><i :style="{ background: l.c }" />{{ l.k }}</li></ul>
-      <div class="bk-s">
-        <template v-for="(b, i) in o.books" :key="b.to">
-          <span v-if="i === 0 || o.books[i - 1]!.m !== b.m" class="bk-m"><b class="num">{{ b.m }}</b>月</span>
-          <NuxtLink :to="b.to" target="_blank" :title="b.t" :aria-label="b.t"><i :style="{ height: `${b.h * 100}%`, background: b.c }" /></NuxtLink>
-        </template>
-      </div>
+      <ol>
+        <li v-for="(m, i) in shelves" :key="i">
+          <span class="bk-m"><template v-if="m.m"><b class="num">{{ m.m }}</b>月</template></span>
+          <div>
+            <NuxtLink v-for="b in m.books" :key="b.to" :to="b.to" target="_blank" :title="b.t" :aria-label="b.t"><i :style="{ height: `${b.h * 100}%`, background: b.c }" /></NuxtLink>
+            <em v-if="m.n" class="num">{{ m.n }}</em>
+          </div>
+        </li>
+      </ol>
     </div>
 
     <!-- 高度对应分数的立柱，书名竖排 -->
@@ -61,10 +64,18 @@
       </ol>
     </div>
 
-    <!-- 书堆：每三本是一套《三体》 -->
-    <div v-else-if="o.ty === 'piles'" class="pl" :class="piles.length < 6 && 'few'" :style="{ '--n': piles.length, '--per': piles[0]?.length || 1 }" aria-hidden="true">
-      <div v-for="(p, i) in piles" :key="i"><i v-for="(b, j) in p" :key="j" :class="`v${b.v}`" :style="{ marginLeft: `${b.x}%`, width: `${b.w}%` }">{{ VOL[b.v] }}</i></div>
-    </div>
+    <!-- 左边几项数字，右边一摞书 -->
+    <template v-else-if="o.ty === 'pile'">
+      <dl class="pl-f">
+        <div v-for="x in o.stats" :key="x.k">
+          <dt>{{ x.k }}</dt>
+          <dd class="pl-v"><b class="num">{{ x.v }}</b>{{ x.u }}</dd>
+          <dd v-if="x.t && x.to" class="pl-t"><NuxtLink :to="x.to" target="_blank">{{ x.t }}<small v-if="x.t2">{{ x.t2 }}</small></NuxtLink></dd>
+          <dd v-if="x.by" class="pl-s"><Annual2026People :people="x.by" :size="20" /><span>{{ x.s }}</span></dd>
+        </div>
+      </dl>
+      <div class="pl" :style="{ '--n': o.sets }" aria-hidden="true"><i v-for="i in o.sets" :key="i" :class="`v${i % 3}`" :style="{ marginLeft: `${(i * 7) % 11}%`, width: `${83 + ((i * 5) % 6)}%` }">三体<b class="num">{{ i }}</b></i></div>
+    </template>
 
     <!-- 竞赛：每场一段，两端是开始和截止日期 -->
     <ol v-else-if="o.ty === 'contests'" class="ct">
@@ -78,6 +89,7 @@
             <p class="ct-n"><NuxtLink v-if="c.to" :to="c.to" target="_blank">{{ c.name }}</NuxtLink><template v-else>{{ c.name }}</template></p>
             <p class="ct-v"><b class="num">{{ c.n }}</b>篇<span>{{ c.s }}</span></p>
             <div v-if="c.top" class="ct-top"><b class="num">{{ c.top.v }}</b><p><NuxtLink :to="c.top.to" target="_blank">{{ c.top.t }}<em v-if="c.top.t2">{{ c.top.t2 }}</em></NuxtLink><small><Annual2026People :people="c.top.by" />{{ c.top.s }}</small></p></div>
+            <img v-if="c.note" class="ct-m" :src="c.note.src" :alt="c.note.alt" width="752" height="372" loading="lazy" decoding="async">
           </div>
         </div>
       </li>
@@ -139,16 +151,12 @@ const bentoLen = (v: string, u = '') => (Number(glyphs(v)) + (u ? Array.from(u).
 /** 桑葚图上的数量：票数用“9.2万”，人数用整数 */
 const short = (n: number, unit: string) => (unit === '票' && n >= 10000 ? fmtWan(n) : fmtInt(n))
 
-const VOL = ['三体', '黑暗森林', '死神永生']
-// 每摞的册数一样；左右错位用固定的序列，保证服务端和浏览器一致
-const piles = computed(() => {
-  if (props.o.ty !== 'piles') return []
-  const n = props.o.books
-  const cols = n <= 7 ? 1 : n <= 20 ? 2 : n <= 42 && !props.o.wall ? 3 : 6
-  const per = Math.ceil(n / cols)
-  const all = Array.from({ length: n }, (_, i) => ({ v: i % 3, x: (i * 7) % 11, w: 82 + ((i * 5) % 8) }))
-  return Array.from({ length: cols }, (_, c) => all.slice(c * per, (c + 1) * per))
-})
+// 一层最多放 36 本；月份写在第一层，篇数写在最后一层
+const SHELF_MAX = 36
+const shelves = computed(() => (props.o.ty !== 'books' ? [] : props.o.months.flatMap(({ m, books }) => {
+  const rows = Math.max(1, Math.ceil(books.length / SHELF_MAX))
+  return Array.from({ length: rows }, (_, i) => ({ m: i ? 0 : m, n: i === rows - 1 ? books.length : 0, books: books.slice(i * SHELF_MAX, (i + 1) * SHELF_MAX) }))
+})))
 
 const clock = computed(() => {
   if (props.o.ty !== 'clock') return []
@@ -213,15 +221,19 @@ const clock = computed(() => {
 .ot :deep(.t-tree) { flex: 1; padding: 0; display: flex; animation: none; }
 
 /* 书架 */
-.bk { --rh: 84px; --bw: 5px; --gap: 1.4px; padding: 20px var(--mx) 64px; }
-.bk-s { margin-top: 24px; display: flex; flex-wrap: wrap; align-items: flex-end; }
-.bk-s a { box-sizing: border-box; width: calc(var(--bw) + var(--gap)); height: calc(var(--rh) + 8px); margin-bottom: 14px; display: flex; align-items: flex-end; border-bottom: 8px solid #7A4A2B; }
-.bk-s i { display: block; width: var(--bw); border-radius: 1px 1px 0 0; transition: transform .15s; }
-.bk-s a:hover i { transform: translateY(-7px); }
-.bk-m { height: calc(var(--rh) + 8px); margin-bottom: 14px; box-sizing: border-box; width: 20px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 5px; border-bottom: 8px solid #7A4A2B; font-size: 10px; font-weight: 900; line-height: 1.15; }
-.bk-m b { font-size: 15px; font-weight: 900; letter-spacing: -.06em; }
 
 /* 立柱 */
+.bk { flex: 1; display: flex; flex-direction: column; padding: 18px var(--mx) 34px; }
+.bk ol { flex: 1; list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(40px, 1fr)); }
+.bk ol li { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: end; min-height: 0; }
+.bk-m { font-size: 11px; font-weight: 900; line-height: 1; padding-bottom: 6px; }
+.bk-m b { margin-right: 1px; font-size: 19px; font-weight: 900; letter-spacing: -.05em; }
+.bk ol li > div { box-sizing: border-box; height: 100%; padding: 9px 26px 0 0; display: flex; align-items: flex-end; border-bottom: 6px solid #7A4A2B; }
+.bk ol li a { flex: 0 0 calc(100% / var(--n)); height: 100%; display: flex; align-items: flex-end; }
+.bk ol li i { display: block; width: calc(100% - 1.5px); border-radius: 1px 1px 0 0; transition: transform .15s; }
+.bk a:hover i { transform: translateY(-5px); }
+.bk em { width: 0; padding-left: 6px; font-size: 12px; font-style: normal; font-weight: 800; line-height: 1.3; }
+
 .tw { flex: 1; display: flex; flex-direction: column; padding: 26px var(--mx) 0; }
 .tw ol { flex: 1; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; min-height: 480px; align-items: end; }
 .tw li { height: calc(100% * var(--v)); display: flex; flex-direction: column; min-width: 0; }
@@ -232,16 +244,26 @@ const clock = computed(() => {
 .tw small span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 书堆 */
-.pl { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; align-items: end; padding: 28px var(--mx) 0; }
-.pl > div { display: flex; flex-direction: column-reverse; }
-.pl i { box-sizing: border-box; height: 24px; padding: 0 9px; display: flex; align-items: center; border-radius: 3px; box-shadow: inset 0 0 0 1.5px #0e0e0e; font-family: var(--a26-disp); font-size: 11px; font-style: normal; font-weight: 900; white-space: nowrap; overflow: hidden; }
-.pl.few { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-.pl.few i { --bh: clamp(26px, calc((100svh - 360px) / var(--per)), calc(130px - 20px * var(--n))); height: var(--bh); padding: 0 .8em; font-size: calc(var(--bh) * .42); }
-.pl .v0 { background: #0e0e0e; color: #fff; }
-.pl .v1 { background: #f2c94c; color: #0e0e0e; }
-.pl .v2 { background: #fff; color: #0e0e0e; }
 
 /* 竞赛 */
+.o-pile { display: grid; grid-template-columns: minmax(0, 57fr) minmax(0, 43fr); grid-template-rows: auto minmax(0, 1fr); }
+.o-pile .op-h { padding-right: 0; }
+.o-pile .op-v .num { font-size: clamp(46px, 13.2vw, 104px); }
+.pl-f { margin: 0; padding: 26px 0 40px var(--mx); display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+.pl-f > div { border-top: 3px solid currentColor; padding-top: 9px; }
+.pl-f dt { font-size: 14px; font-weight: 700; }
+.pl-f dd { margin: 0; }
+.pl-v { white-space: nowrap; display: flex; align-items: baseline; gap: 5px; font-family: var(--a26-disp); font-size: 15px; font-weight: 900; }
+.pl-v b { font-size: clamp(34px, 6.6vw, 54px); font-weight: 900; line-height: 1.1; letter-spacing: -.035em; }
+.pl-t { margin-top: 3px; font-family: var(--a26-disp); font-size: 15px; font-weight: 900; line-height: 1.4; }
+.pl-t small { margin-left: 5px; font-family: var(--a26-sans); font-size: 12px; font-weight: 700; }
+.pl-f .pl-s { margin-top: 5px; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.pl { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column-reverse; padding: 22px 12px 0 16px; }
+.pl i { box-sizing: border-box; flex: 1 1 0; min-height: 22px; padding: 0 11px; display: flex; align-items: center; justify-content: space-between; border-radius: 3px; box-shadow: inset 0 0 0 1.5px #0e0e0e; font-family: var(--a26-disp); font-size: clamp(12px, 1.7svh, 19px); font-style: normal; font-weight: 900; white-space: nowrap; overflow: hidden; }
+.pl .v1 { background: #0e0e0e; color: #fff; }
+.pl .v2 { background: #f2c94c; color: #0e0e0e; }
+.pl .v0 { background: #fff; color: #0e0e0e; }
+
 .ct { list-style: none; margin: 0; padding: 26px var(--mx) 72px; display: grid; gap: 34px; }
 .ct li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; }
 .ct-a { display: flex; flex-direction: column; align-items: center; font-size: 15px; }
@@ -257,6 +279,7 @@ const clock = computed(() => {
 .ct-v { margin: 4px 0 0; font-family: var(--a26-disp); font-size: 15px; font-weight: 900; }
 .ct-v b { margin-right: 4px; font-size: 46px; line-height: 1; letter-spacing: -.04em; }
 .ct-v span { margin-left: 14px; font-family: var(--a26-sans); font-size: 13px; font-weight: 700; }
+.ct-m { display: block; width: min(100%, 236px); height: auto; margin: 14px 0 0 auto; border-radius: 12px; box-shadow: 0 5px 16px rgba(14, 14, 14, .26); }
 .ct-top { margin-top: 12px; padding-top: 11px; border-top: 2px solid; display: flex; align-items: center; gap: 12px; }
 .ct-top > b { font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
 .ct-top p { margin: 0; min-width: 0; font-family: var(--a26-disp); font-size: 15px; font-weight: 900; line-height: 1.3; }
@@ -299,6 +322,17 @@ const clock = computed(() => {
 .ck text { fill: currentColor; font: 800 7px var(--a26-num); text-anchor: middle; dominant-baseline: central; }
 .ck .op-n { font-size: 16px; font-weight: 900; }
 
+/* 每日投票：竖屏的折线竖着画，横屏的横着画 */
+.o-blocks:has(.vl) .op-b { padding: 6px 0 0; }
+@media (max-width: 959px) { .o-blocks:has(.vl) :deep(.ln) { display: none; } }
+
+/* 卡片够宽时，说明图片放在右下角 */
+@media (min-width: 600px) and (max-width: 959px) {
+  .ct-b { position: relative; }
+  .ct-m { position: absolute; right: 12px; bottom: 14px; width: 37.5%; margin: 0; }
+  .ct-top:has(+ .ct-m) { padding-right: 40%; }
+}
+
 @media (min-width: 960px) {
   .op { padding-top: 52px; --mx: max(56px, calc((100vw - 1280px) / 2 + 56px)); }
   .op-h { padding-top: 38px; }
@@ -331,10 +365,25 @@ const clock = computed(() => {
   .o-tree .op-h { flex: 0 0 34%; box-sizing: border-box; padding: 38px 24px 0 var(--mx); }
   .ot { margin: 0; position: relative; }
 
-  .bk { --rh: clamp(100px, calc((100svh - 470px) / 4), 170px); --bw: 7.6px; --gap: 1.6px; padding: 26px var(--mx) 72px; }
-  .bk-s a, .bk-m { border-bottom-width: 12px; height: calc(var(--rh) + 12px); margin-bottom: 26px; }
-  .bk-m { width: 34px; font-size: 14px; padding-bottom: 8px; }
-  .bk-m b { font-size: 25px; }
+  .bk { padding: 24px var(--mx) 56px; }
+  .bk ol { margin-top: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--half), minmax(66px, 1fr)); grid-auto-flow: column; column-gap: 56px; }
+  .bk ol li { grid-template-columns: 54px minmax(0, 1fr); }
+  .bk-m { font-size: 14px; padding-bottom: 9px; }
+  .bk-m b { font-size: 28px; }
+  .bk ol li > div { padding: 14px 30px 0 0; border-bottom-width: 9px; }
+  .bk em { font-size: 15px; }
+
+  .o-pile { grid-template-columns: minmax(0, 60fr) minmax(0, 40fr); }
+  .pl-f { padding: 44px 64px 72px var(--mx); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 48px; align-content: space-between; }
+  .pl-f > div { padding-top: 14px; }
+  .pl-f dt { font-size: 17px; }
+  .pl-v { font-size: 20px; }
+  .pl-v b { font-size: clamp(44px, 5.4vw, 88px); }
+  .pl-t { font-size: 20px; }
+  .pl-t small { font-size: 15px; }
+  .pl-f .pl-s { font-size: 14px; }
+  .pl { padding: 26px var(--mx) 0 0; }
+  .pl i { padding: 0 18px; }
 
   .o-towers { flex-direction: row; }
   .o-towers .op-h { flex: 0 0 42%; box-sizing: border-box; padding: 38px 32px 0 var(--mx); }
@@ -345,9 +394,6 @@ const clock = computed(() => {
   .tw li > a { padding: 20px 8px; }
   .tw li > a span { font-size: clamp(24px, 2.3vw, 36px); }
   .tw small { font-size: 13px; height: 74px; }
-
-  .pl { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 22px; }
-  .pl i { height: max(34px, calc((100svh - 372px) / 11)); font-size: 19px; padding: 0 16px; border-radius: 4px; }
 
   .ct { padding: 34px var(--mx) 104px; gap: 40px; }
   .ct li { grid-template-columns: 96px minmax(0, 1fr); gap: 28px; }
@@ -363,6 +409,7 @@ const clock = computed(() => {
   .ct-v { font-size: 20px; margin-top: 8px; }
   .ct-v b { font-size: 84px; }
   .ct-v span { font-size: 16px; }
+  .ct-m { width: 252px; margin-top: 20px; }
   .ct-top { margin-top: 16px; padding-top: 16px; }
   .ct-top > b { font-size: 34px; }
   .ct-top p { font-size: 19px; }
@@ -383,6 +430,7 @@ const clock = computed(() => {
   .sl-f span { font-size: 16px; }
 
   .o-blocks :deep(.ln) { --ht: calc(100svh - 372px); }
+  .o-blocks :deep(.vl) { display: none; }
 
   /* 标题浮在左上角，图占满一屏 */
   .o-net .op-h { position: absolute; }
