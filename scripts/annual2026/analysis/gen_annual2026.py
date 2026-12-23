@@ -19,6 +19,7 @@ from features import site_features
 import kw_case
 import scenes
 from share import share_extras
+from ties import tie_extras
 
 DEST = os.path.join(OUT, os.environ.get('A26_DEST', 'annual2026'))
 os.makedirs(os.path.join(DEST, 'users'), exist_ok=True)
@@ -357,6 +358,7 @@ _fw = p[p.work].explode('creators').dropna(subset=['creators'])
 first_work = _fw.groupby(_fw.creators.astype(int)).pub_local.min().to_dict()
 n_fw = 0
 users_all = set(vg) | set(fg) | set(rg) | set(cg)
+TIES = tie_extras(p, v, users_all, ref_row, person, has_wid, IMG, START, END)
 site_old_median = usr['u_archaeology']['old_share']['0.5']
 
 def longest_streak(days):
@@ -444,6 +446,7 @@ for uid in users_all:
         o['author'] = au
     o['reencounter'] = int(reenc.get(uid, 0))
     o.update(SHARE.get(int(uid), {}))
+    o.update(TIES.get(int(uid), {}))
     if 'oldWorks' in ex: o['oldWorks'] = ex['oldWorks']
     if 'back' in ex: o['back'] = ex['back']
     # newcomer

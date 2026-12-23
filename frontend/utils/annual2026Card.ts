@@ -200,6 +200,7 @@ function tilesOf(u: A26User, e: A26CardEnv): Tile[] {
     v && { k: '投票', v: fmtInt(v.n), u: '票', s: rankText(rk.votes, e.rankN.votes, '投票者') },
     v?.twin && { k: '投票最像的人', v: v.twin.name, av: v.twin, s: `都 +1 过 ${fmtInt(v.twin.n)} 篇` },
     fav && { k: '+1 最多的作者', v: fav.name, av: fav, s: `${fmtInt(fav.n)} 篇` },
+    !u.newcomer && u.first?.pages === 1 && { k: '第一次投票的作品', v: u.first.top[0]!.sub || u.first.top[0]!.title, s: `${u.first.year} 年${u.first.approx ? '或更早' : ''}`, long: true },
     u.read && u.read.han >= 20000 && { k: '投过票的作品', v: chars(u.read.han)[0], u: chars(u.read.han)[1], s: santi(u.read.han) || `${fmtInt(u.read.n)} 篇` },
     ea && { k: '发布当天就 +1', v: ea.sub || ea.title, s: `现在 ${signed(ea.rating)}`, long: true },
     u.forum && { k: '发帖', v: fmtInt(u.forum.posts), u: '帖', s: rankText(rk.posts, e.rankN.posts, '发帖者') },

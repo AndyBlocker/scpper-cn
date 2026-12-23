@@ -254,6 +254,12 @@ export interface A26User {
   read?: { n: number; han: number; nEarly?: number; early?: (A26Ref & { rating: number })[] }
   /** 各项从多到少的全站名次，并列取靠前的 */
   rk?: Partial<Record<'votes' | 'posts' | 'edits' | 'days' | 'han', number>>
+  /** 第一次投票那天：pages 是投了几个页面，same 是第一天也投了它的其他人；approx 表示真实时间可能更早 */
+  first?: { year: number; approx?: boolean; pages: number; top: (A26Ref & { rating: number; same: number; img?: A26Img })[] }
+  /** 至少在 3 个年份里 +1 过、今年也 +1 了的作者；years = [年份, 篇数] */
+  loyal?: (A26Tie & { years: Pair[] })[]
+  /** 发布当天就来 +1 至少 3 次的读者；works 是今年的作品 [标题, 页面]，hits 是其中的序号 */
+  dayOne?: { works: [string, number][]; readers: (A26Tie & { hits: number[] })[] }
   /** 往年发表的作品今年收到的 +1（不算自己投的） */
   oldWorks?: { n: number; people: number; pages: number; top: { title: string; wid: number; year: number; n: number }[]; wall?: A26Wall }
   /** 隔了一年以上又来：last 是上一条记录的日期 */
@@ -309,6 +315,10 @@ export const FIRST_TYPE_LABEL: Record<string, string> = {
   attribution: '一次署名'
 }
 
+export type A26TieBlock =
+  | { ty: 'years'; cols: number[]; items: { p: A26Person; cells: number[] }[] }
+  | { ty: 'came'; works: [string, number][]; items: { p: A26Person; hits: number[] }[] }
+
 // ---------- 页面由"块"组成；每种块对应 Annual2026Block 里的一种画法 ----------
 /** t2 是标题后面的副标题；to 是标题的链接，sTo 是小字的链接；av 是标题本人的头像，by 是小字里各位作者的头像 */
 export interface A26Row { n: string; c?: string; t: string; t2?: string; to?: string; s?: string; sTo?: string; v: string; av?: A26Person; /** 两个人并列 */ avs?: A26Person[]; by?: A26Person[] }
@@ -336,7 +346,7 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'avatars'; items: A26Person[]; big: number; more: number }
   /** wall 有值时用头像代替名字 */
   | { ty: 'feats'; items: { k: string; v: string; u: string; t: string; t2?: string; to: string; s?: string; by?: A26Person[]; wall?: A26Person[]; img?: string }[]; bg: string; fg: string }
-  | { ty: 'poster'; k: string; v: string; t: string; t2?: string; to: string; s: string; by?: A26Person[]; img?: string; bg: string; fg: string }
+  | { ty: 'poster'; k: string; v: string; t: string; t2?: string; to: string; s: string; by?: A26Person[]; img?: string; bg: string; fg: string; /** 占满整栏 */ full?: boolean }
   /** 流行词卡片：底图 + 大字，t / s 是图片所在的作品和作者 */
   | { ty: 'wcards'; items: { k: string; x: string; note: string; src?: string; pos?: string; t?: string; to?: string; s?: string; by?: A26Person[]; bg: string }[] }
   /** 例句：q 里的 k 加底色 */
@@ -348,6 +358,7 @@ export type A26Block = { lead?: boolean } & (
   | { ty: 'dots'; items: string[]; px: number }
   | { ty: 'cal'; days: number[]; start: string; hi: number; color: string }
   | { ty: 'tokens'; items: { t: string; s: string; bg: string; fg: string }[] }
+  | A26TieBlock
   | A26ChartBlock
 )
 

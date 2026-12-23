@@ -93,7 +93,7 @@
             </div>
             <details class="end-note">
               <summary>口径说明</summary>
-              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。全站的作品数不含已经删除的。新用户的第一票按首次投票当天算，同一天投的几篇都算。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只用原创，去掉了虚词、代码和用户名；评论按条计，同一条里重复只算一次。流行词的倍数，是它在今年原创作品里的出现比例除以 2021–2025 年的比例。最短的原创按源代码长度比较。钟点只统计“凌晨两点”这类写法。首次活动、活跃天数和一周后的活动按 UTC 日期算。《三体》三部曲按 88.1 万字计算。个人的字数是今年投过票、没有删除的作品的正文汉字数。“发布当天”按 UTC 日期算。</p>
+              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。全站的作品数不含已经删除的。第一票按首次投票当天算，同一天投的几篇都算。2022 年以前的部分投票是后来集中补记的，不知道具体哪一年，“多年 +1 的作者”没有算这些票。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只用原创，去掉了虚词、代码和用户名；评论按条计，同一条里重复只算一次。流行词的倍数，是它在今年原创作品里的出现比例除以 2021–2025 年的比例。最短的原创按源代码长度比较。钟点只统计“凌晨两点”这类写法。首次活动、活跃天数和一周后的活动按 UTC 日期算。《三体》三部曲按 88.1 万字计算。个人的字数是今年投过票、没有删除的作品的正文汉字数。“发布当天”按 UTC 日期算。</p>
             </details>
           </div>
 
@@ -738,7 +738,30 @@ const mePages = computed<A26Page[]>(() => {
     ]) }))
   }
 
+  // 第一次投票的作品、多年 +1 的作者（新用户的第一票在“加入”页）
+  const fst = u.newcomer ? undefined : u.first
+  const loyal = u.loyal || []
+  const l0 = loyal[0]
+  if (fst || l0) {
+    const w = fst?.top[0]
+    const one = fst?.pages === 1
+    const full = !l0 && fst?.top.length === 1 // 只有一篇作品时，右栏整栏就是它
+    const from = Math.min(...loyal.flatMap(x => x.years.map(y => y[0])))
+    const cols = l0 ? Array.from({ length: 2026 - from + 1 }, (_, i) => from + i) : []
+    out.push(P({ id: 'me-first', title: fst ? '第一票' : '多年 +1 的作者', bg: full ? PAL.yellow : PAL.white, lc: [PAL.violet, PAL.ink], blocks: nn<A26Block>([
+      fst
+        ? { ty: 'hero', lead: true, label: fst.approx ? '你第一次投票不晚于' : '你第一次投票是在', big: String(fst.year), unit: '年', sub: one || fst.approx ? undefined : `第一天投了 ${fmtInt(fst.pages)} 票。` }
+        : l0 && { ty: 'hero', lead: true, label: '你 +1 年份最多的作者', av: l0, big: l0.name, text: true, to: `/user/${l0.wid}`, sub: `${l0.years.length} 个年份里 +1 了 ${fmtInt(l0.n)} 篇作品。` },
+      one && w && w.same > 0 && { ty: 'panel', lead: true, k: '第一票也投给它的人', v: fmtInt(w.same), u: '位', bg: PAL.ink, fg: PAL.white },
+      w && { ty: 'poster', k: one ? '第一次投票的作品' : '第一天投票的作品', v: signed(w.rating), t: w.title, t2: w.sub, to: `/page/${w.wid}`, ...byline(w, `${w.year} 年发布`), img: pic(w.img), bg: PAL.yellow, fg: PAL.ink, full },
+      !!fst && fst.top.length > 1 && { ty: 'list', items: fst.top.slice(1).map(x => ({ n: '', ...refRow(x), v: signed(x.rating) })) },
+      !!l0 && { ty: 'h', text: '多年 +1 的作者', note: '每年 +1 的篇数' },
+      !!l0 && { ty: 'years', cols, items: loyal.map(x => ({ p: x, cells: cols.map(y => x.years.find(q => q[0] === y)?.[1] || 0) })) }
+    ]) }))
+  }
+
   // 作品
+  const d1 = u.dayOne
   const owRows = ow?.top.map((x, i) => ({ n: String(i + 1), t: x.title, to: `/page/${x.wid}`, s: `发布于 ${x.year} 年`, v: `${fmtInt(x.n)} 个` })) || []
   if (a) {
     const sup = a.supporters
@@ -752,6 +775,8 @@ const mePages = computed<A26Page[]>(() => {
       ]) },
       tl.length > 0 && { ty: 'h', text: a.live > tl.length ? `分数最高的 ${tl.length} 篇` : '今年的作品' },
       tl.length > 0 && { ty: 'vtl', items: tl.map(w => ({ k: md(w.d), t: w.title, t2: w.sub, to: `/page/${w.wid}`, s: `${CAT_LONG[w.cat] || w.cat} · ${kindLabel(w.kind)}`, img: pic(w.img), v: signed(w.rating), c: CAT_COLORS[w.cat] })) },
+      !!d1 && { ty: 'h', text: '发布当天就来 +1 的读者', note: `共 ${fmtInt(d1.works.length)} 篇作品` },
+      !!d1 && { ty: 'came', works: d1.works, items: d1.readers.map(x => ({ p: x, hits: x.hits })) },
       ...wallBlocks(sup > 1 ? `给你投 +1 的 ${fmtInt(sup)} 人` : '给你投 +1 的人', a.wall, sup),
       ow && { ty: 'h', text: '往年作品今年收到的 +1', note: `共 ${fmtInt(ow.n)} 个` },
       ow && { ty: 'list', items: owRows.slice(0, 3) }

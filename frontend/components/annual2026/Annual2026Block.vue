@@ -182,7 +182,7 @@
     </div>
 
     <!-- 单篇海报 -->
-    <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :class="{ im: b.img }" :style="b.img ? undefined : { background: b.bg, color: b.fg }">
+    <NuxtLink v-else-if="b.ty === 'poster'" :to="b.to" target="_blank" class="po" :class="{ im: b.img, full: b.full }" :style="b.img ? undefined : { background: b.bg, color: b.fg }">
       <img v-if="b.img" :src="b.img" class="bgi" alt="" loading="lazy" decoding="async">
       <span class="po-k">{{ b.k }}</span>
       <span class="po-t" :style="{ '--len': textLen(b.t) }">{{ b.t }}<em v-if="b.t2">{{ b.t2 }}</em></span>
@@ -253,6 +253,8 @@
         <span class="num">{{ t.t }}</span><small v-if="t.s">{{ t.s }}</small>
       </div>
     </div>
+
+    <Annual2026Ties v-else-if="b.ty === 'years' || b.ty === 'came'" :b="b" />
 
     <Annual2026Chart v-else-if="isChart(b)" :b="b" />
   </div>
@@ -595,6 +597,12 @@ a.pn-note { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 600px) { .aw:not(.few, .mid) { grid-template-columns: repeat(11, minmax(0, 1fr)); } }
 .vt-img { display: block; width: min(100%, 360px); margin-top: 10px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 10px; overflow: hidden; }
 .vt-img img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 22%; }
+.po.full { min-height: 52svh; }
+.po.full:not(.im) { padding: 0; border-radius: 0; }
+.po.full .po-k { font-size: 16px; }
+.po.full .po-t { margin: auto 0; padding: 24px 0; font-size: clamp(34px, calc((100cqw - 4px) / var(--len)), 128px); }
+.po.full .po-f { margin-top: 0; font-size: 16px; }
+.po.full .po-f b { font-size: 64px; }
 .po.im { min-height: 320px; }
 .po.im .po-t { margin: auto 0 18px; }
 .po.im .po-f { margin-top: 0; }

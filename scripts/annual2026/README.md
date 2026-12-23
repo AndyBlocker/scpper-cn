@@ -71,6 +71,13 @@ rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/  
 - `author.best`：分数最高的原创和它在全年原创里的名次；`author.han` 是原创正文的汉字数。
 - 图由前端 `utils/annual2026Card.ts` 画在 canvas 上，一共五张：总览、关键词、作品、阅读、同好，没有数据的不出。底部二维码指向当前域名的 `/annual2026`。
 
+## 个人的长期关系（`ties.py`）
+
+- `first`：第一次投票那天投过的页面（全历史，两个方向的票都算），最多列 4 个，作品在前、分数高的在前；自己的和已删除的页面不列，全都不能列时整项不写。首票落在 `VOTE_DUMP_DAYS`（旧票补记日）的带 `approx`，页面写“不晚于”。新用户的第一票仍由 `extras.py` 的 `firstVote` 给“加入”页用。
+- `loyal`：至少在 3 个年份里 +1 过、今年也 +1 了的作者，最多 5 位。补记日的票不计入任何年份，所以年份数只会少算。
+- `dayOne`：发布当天就来 +1 至少 3 次的读者，最多 5 位；发布时间先换成 UTC 日再比。
+- 核对时直接写 SQL 要注意：早年的 `Vote.timestamp` 带具体时间，取日期用 `timestamp::date`，再套一次 `at time zone 'UTC'` 会让 UTC 16 点以后的票算到第二天。
+
 ## 关键词
 
 `kw_tokens.py works|posts|read` 清洗正文并分词（繁体先逐字转简体，字表 `t2s.txt` 取自 OpenCC；先用互信息加左右熵找出站内新词再交给 jieba）。`read` 是今年有人投过票的旧作和译作。`keywords.py` 算出：
