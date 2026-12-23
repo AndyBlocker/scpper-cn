@@ -68,6 +68,8 @@ export interface A26Site {
   /** 某个词在每篇原创里出现的次数，按发布时间排：[月, 次数, 页面, 类别序号, 标题, 作者] */
   /** 最常见的词在作品里的原句，a / b 是词的前后两段 */
   kwic?: { word: string; lines: (A26Work & { a: string; b: string })[] }
+  /** 个人各项名次的总人数 */
+  rankN?: Record<string, number>
   /** 动物、关键词的代表作 */
   reps?: { animals: A26Rep[]; words: A26Rep[] }
   links?: A26Links
@@ -236,6 +238,10 @@ export interface A26User {
     works: number; originals: number; translations: number; live: number
     supporters: number; supNewShare: number | null; citedBy: number
     top: { title: string; rating: number; wid: number; kind: string }[]
+    /** 分数最高的原创，rk 是全年名次 */
+    best?: { title: string; sub?: string; rating: number; wid: number; cat: string; rk: number; img?: A26Img }
+    /** 原创正文的汉字数 */
+    han?: number
     /** 最多 10 篇，按发表日期排列 */
     list?: { title: string; sub?: string; rating: number; wid: number; kind: string; cat: string; d: string; img?: A26Img }[]
     /** 今年给 TA 的作品投 +1 最多的人（≥3 篇） */
@@ -244,6 +250,10 @@ export interface A26User {
     wall?: A26Wall
   }
   reencounter?: number
+  /** 今年投过票、没有删除的作品：篇数、正文汉字数、发布当天就 +1 的高分原创 */
+  read?: { n: number; han: number; nEarly?: number; early?: (A26Ref & { rating: number })[] }
+  /** 各项从多到少的全站名次，并列取靠前的 */
+  rk?: Partial<Record<'votes' | 'posts' | 'edits' | 'days' | 'han', number>>
   /** 往年发表的作品今年收到的 +1（不算自己投的） */
   oldWorks?: { n: number; people: number; pages: number; top: { title: string; wid: number; year: number; n: number }[]; wall?: A26Wall }
   /** 隔了一年以上又来：last 是上一条记录的日期 */
@@ -371,7 +381,7 @@ export type A26Open = { bg: string; fg: string; head?: A26Head } & (
   | { ty: 'tree'; items: { k: string; n: number; c: string; fg: string }[] }
   | { ty: 'books'; legend: { k: string; c: string }[]; books: { m: number; h: number; c: string; to: string; t: string }[] }
   | { ty: 'towers'; k: string; items: { t: string; to: string; v: string; n: number; by: A26Person[]; s: string; c: string }[] }
-  | { ty: 'piles'; sets: number }
+  | { ty: 'piles'; books: number; /** 固定排成 6 摞 */ wall?: boolean }
   | { ty: 'contests'; items: A26ContestCard[] }
   | { ty: 'kwic'; kwic: NonNullable<A26Site['kwic']> }
   | { ty: 'photo'; word: string; src: string; chip: string; credit: { t: string; to: string; s: string; by: A26Person[] }; strip: { src: string; t: string; to: string; s: string; by: A26Person[] }[] }

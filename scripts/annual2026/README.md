@@ -64,6 +64,13 @@ rsync -a --delete <工作目录>/out/annual2026/ bff/data/annual-summary/2026/  
 - `categories.scp.objectClass`：每篇 SCP 只归一个等级，次级等级优先于 Safe/Euclid/Keter。
 - `kw_case.py`：分词时英文全部转成大写，这里按原文最常见的写法换回来（DeepSeek、GOC）。
 
+## 分享图（`share.py`）
+
+- `read`：今年投过票、没有删除的作品的篇数和正文汉字数（正文缺 0.9%，按 0 算）。`early` 是发布当天（UTC 日）就投了 +1 的原创里分数最高的 3 篇，不算自己的作品。
+- `rk`：投票、发帖、编辑、活跃天数、字数的全站名次，并列取靠前的；总人数在 site.json 的 `rankN`。页面上前 100 名写名次，其余在过半时写“超过 x%”。
+- `author.best`：分数最高的原创和它在全年原创里的名次；`author.han` 是原创正文的汉字数。
+- 图由前端 `utils/annual2026Card.ts` 画在 canvas 上，一共五张：总览、关键词、作品、阅读、同好，没有数据的不出。底部二维码指向当前域名的 `/annual2026`。
+
 ## 关键词
 
 `kw_tokens.py works|posts|read` 清洗正文并分词（繁体先逐字转简体，字表 `t2s.txt` 取自 OpenCC；先用互信息加左右熵找出站内新词再交给 jieba）。`read` 是今年有人投过票的旧作和译作。`keywords.py` 算出：

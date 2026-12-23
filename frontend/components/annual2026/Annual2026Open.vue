@@ -62,7 +62,7 @@
     </div>
 
     <!-- 书堆：每三本是一套《三体》 -->
-    <div v-else-if="o.ty === 'piles'" class="pl" aria-hidden="true">
+    <div v-else-if="o.ty === 'piles'" class="pl" :class="piles.length < 6 && 'few'" :style="{ '--n': piles.length, '--per': piles[0]?.length || 1 }" aria-hidden="true">
       <div v-for="(p, i) in piles" :key="i"><i v-for="(b, j) in p" :key="j" :class="`v${b.v}`" :style="{ marginLeft: `${b.x}%`, width: `${b.w}%` }">{{ VOL[b.v] }}</i></div>
     </div>
 
@@ -143,8 +143,8 @@ const VOL = ['三体', '黑暗森林', '死神永生']
 // 每摞的册数一样；左右错位用固定的序列，保证服务端和浏览器一致
 const piles = computed(() => {
   if (props.o.ty !== 'piles') return []
-  const n = props.o.sets * 3
-  const cols = 6
+  const n = props.o.books
+  const cols = n <= 7 ? 1 : n <= 20 ? 2 : n <= 42 && !props.o.wall ? 3 : 6
   const per = Math.ceil(n / cols)
   const all = Array.from({ length: n }, (_, i) => ({ v: i % 3, x: (i * 7) % 11, w: 82 + ((i * 5) % 8) }))
   return Array.from({ length: cols }, (_, c) => all.slice(c * per, (c + 1) * per))
@@ -235,6 +235,8 @@ const clock = computed(() => {
 .pl { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; align-items: end; padding: 28px var(--mx) 0; }
 .pl > div { display: flex; flex-direction: column-reverse; }
 .pl i { box-sizing: border-box; height: 24px; padding: 0 9px; display: flex; align-items: center; border-radius: 3px; box-shadow: inset 0 0 0 1.5px #0e0e0e; font-family: var(--a26-disp); font-size: 11px; font-style: normal; font-weight: 900; white-space: nowrap; overflow: hidden; }
+.pl.few { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.pl.few i { --bh: clamp(26px, calc((100svh - 360px) / var(--per)), calc(130px - 20px * var(--n))); height: var(--bh); padding: 0 .8em; font-size: calc(var(--bh) * .42); }
 .pl .v0 { background: #0e0e0e; color: #fff; }
 .pl .v1 { background: #f2c94c; color: #0e0e0e; }
 .pl .v2 { background: #fff; color: #0e0e0e; }

@@ -1,13 +1,16 @@
 <template>
   <div class="a26" :style="{ '--cur-bg': cur.bg, '--cur-fg': cur.fg }">
-    <header class="a26-hd" :inert="indexOpen" :style="{ '--l': tone.l[0], '--lf': tone.l[1], '--r': tone.r[0], '--rf': tone.r[1], '--cut': `${tone.cut}px` }">
+    <header class="a26-hd" :inert="indexOpen || shareOpen" :style="{ '--l': tone.l[0], '--lf': tone.l[1], '--r': tone.r[0], '--rf': tone.r[1], '--cut': `${tone.cut}px` }">
       <span class="a26-hd-t">{{ cur.section }} · {{ cur.title }}</span>
-      <button ref="idxBtn" type="button" class="a26-hd-idx" aria-haspopup="dialog" @click="indexOpen = true">
-        目录 <span class="num">{{ active + 1 }} / {{ pages.length }}</span>
-      </button>
+      <div class="a26-hd-r">
+        <button v-if="me && cur.id.startsWith('me-')" ref="shareBtn" type="button" class="a26-hd-idx on" aria-haspopup="dialog" @click="shareOpen = true">分享</button>
+        <button ref="idxBtn" type="button" class="a26-hd-idx" aria-haspopup="dialog" @click="indexOpen = true">
+          目录 <span class="num">{{ active + 1 }} / {{ pages.length }}</span>
+        </button>
+      </div>
     </header>
 
-    <main ref="deckRef" class="a26-deck" tabindex="-1" :inert="indexOpen" @scroll.passive="onScroll">
+    <main ref="deckRef" class="a26-deck" tabindex="-1" :inert="indexOpen || shareOpen" @scroll.passive="onScroll">
       <section v-if="!site" id="error" data-slide :data-tone="`${PAL.navy}|${PAL.white}`" class="a26-pg" :style="{ '--bg': PAL.navy, '--fg': PAL.white }">
         <div class="pg-in solo">
           <div class="pg-lead">
@@ -76,30 +79,22 @@
 
           <!-- 结尾 -->
           <div v-else-if="pg.kind === 'end'" class="fin" :class="{ 'has-card': me }">
-            <p class="end-t">明年见。</p>
-            <figure v-if="me" class="end-card">
-              <img v-if="cardUrl" :src="cardUrl" :alt="`${me.name} 的 2026 年度卡片`" width="1080" height="1440">
-            </figure>
-            <div v-else class="end-cards">
+            <Annual2026Share v-if="me" :cards="cards" :name="me.name" :link="myLink" :make="makeCard" :copy-text="copyText"><p class="end-t">明年见。</p></Annual2026Share>
+            <p v-if="!me" class="end-t">明年见。</p>
+            <div v-if="!me" class="end-cards">
               <div v-for="m in summary" :key="m.k" :style="{ background: m.bg }">
                 <div class="k">{{ m.k }}</div>
                 <div class="v num">{{ m.v }}</div>
               </div>
             </div>
             <div class="end-actions">
-              <template v-if="me">
-                <button v-if="canShare" type="button" class="pill solid" :disabled="!cardUrl" @click="shareCard">分享这张图</button>
-                <a v-else class="pill solid" :class="{ off: !cardUrl }" :href="cardUrl || undefined" :download="`SCP-CN-2026-${me.name}.png`">保存这张图</a>
-                <button type="button" class="pill line" @click="copyLink">{{ copied ? '链接已复制' : '复制链接' }}</button>
-              </template>
               <NuxtLink to="/" target="_blank" class="txtbtn">去 SCPPER 看完整数据</NuxtLink>
               <button type="button" class="txtbtn" @click="go(0)">回到开头</button>
             </div>
-            <input v-if="me && manualLink" class="end-link" type="text" readonly :value="manualLink" aria-label="个人页链接" @focus="($event.target as HTMLInputElement).select()">
-            <div class="end-note">
-              <p class="b">口径说明</p>
-              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。全站的作品数不含已经删除的。新用户的第一票按首次投票当天算，同一天投的几篇都算。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只用原创，去掉了虚词、代码和用户名；评论按条计，同一条里重复只算一次。流行词的倍数，是它在今年原创作品里的出现比例除以 2021–2025 年的比例。最短的原创按源代码长度比较。钟点只统计“凌晨两点”这类写法。首次活动、活跃天数和一周后的活动按 UTC 日期算。《三体》三部曲按 88.1 万字计算。</p>
-            </div>
+            <details class="end-note">
+              <summary>口径说明</summary>
+              <p>统计范围 2026 年 1 月 1 日至 {{ asOfLabel }}，同比为 2025 年同期。投票按 UTC 日期计，一天从北京时间早上 8 点算起。全站的作品数不含已经删除的。新用户的第一票按首次投票当天算，同一天投的几篇都算。“投票最像”比较的是今年 +1 过的作品，只在 +1 数量相近的人之间比。关键词由程序分词得出，全站作品只用原创，去掉了虚词、代码和用户名；评论按条计，同一条里重复只算一次。流行词的倍数，是它在今年原创作品里的出现比例除以 2021–2025 年的比例。最短的原创按源代码长度比较。钟点只统计“凌晨两点”这类写法。首次活动、活跃天数和一周后的活动按 UTC 日期算。《三体》三部曲按 88.1 万字计算。个人的字数是今年投过票、没有删除的作品的正文汉字数。“发布当天”按 UTC 日期算。</p>
+            </details>
           </div>
 
           <!-- 普通页：左侧主数字（桌面端固定），右侧细节 -->
@@ -117,6 +112,18 @@
         </section>
       </template>
     </main>
+
+    <Transition name="a26-ix">
+      <div v-if="shareOpen && me" class="a26-ix" role="dialog" aria-modal="true" aria-label="分享" @click.self="shareOpen = false">
+        <div class="a26-ix-in">
+          <div class="a26-ix-head">
+            <span>分享</span>
+            <button ref="shareClose" type="button" @click="shareOpen = false">关闭</button>
+          </div>
+          <Annual2026Share :cards="cards" :start="cardFor[cur.id]" :name="me.name" :link="myLink" :make="makeCard" :copy-text="copyText" />
+        </div>
+      </div>
+    </Transition>
 
     <Transition name="a26-ix">
       <div v-if="indexOpen" class="a26-ix" role="dialog" aria-modal="true" aria-label="目录" @click.self="indexOpen = false">
@@ -147,8 +154,8 @@ import type { A26Block, A26Category, A26Img, A26Page, A26Person, A26Ref, A26Site
 import { CAT_COLORS, PAL, dayLabel, fmtGrowth, fmtInt, fmtPct, fmtWan, isoDay } from '~/composables/useAnnual2026'
 import { useAuth } from '~/composables/useAuth'
 import { normalizeBffBase, resolveAssetUrl } from '~/utils/assetUrl'
-import type { A26CardData } from '~/utils/annual2026Card'
-import { A26_CARD_H, A26_CARD_W, drawAnnual2026Card } from '~/utils/annual2026Card'
+import type { A26CardKey } from '~/utils/annual2026Card'
+import { annual2026Card, annual2026Cards } from '~/utils/annual2026Card'
 
 definePageMeta({ layout: 'blank' })
 useHead({
@@ -444,7 +451,7 @@ const sitePages = computed<A26Page[]>(() => {
     const all = L.orig + L.transl
     const by = Object.entries(ft?.lengthByCat || {}).sort((a, b) => b[1] - a[1])
     const card = (k: string, x: typeof L.longest, v: string, u: string) => ({ k, v, u, t: x.title, t2: x.sub, to: `/page/${x.wid}`, ...byline(x, signed(x.rating)) })
-    Work({ id: 'length', title: '篇幅', bg: PAL.orange, lc: INK, open: { ty: 'piles', bg: PAL.orange, fg: PAL.ink, sets: Math.round(all / SANTI), head: { k: '今年新作的总字数', v: wan(all), u: '万字', s: `约等于 ${Math.round(all / SANTI)} 套《三体》三部曲` } }, blocks: nn<A26Block>([
+    Work({ id: 'length', title: '篇幅', bg: PAL.orange, lc: INK, open: { ty: 'piles', bg: PAL.orange, fg: PAL.ink, books: Math.round(all / SANTI) * 3, wall: true, head: { k: '今年新作的总字数', v: wan(all), u: '万字', s: `约等于 ${Math.round(all / SANTI)} 套《三体》三部曲` } }, blocks: nn<A26Block>([
       { ty: 'grid', lead: true, size: 'l', items: [{ v: wan(L.orig), u: '万字', k: '原创' }, { v: wan(L.transl), u: '万字', k: '翻译' }] },
       by.length > 0 && { ty: 'h', lead: true, text: '各类原创的字数中位数' },
       by.length > 0 && { ty: 'sheets', lead: true, items: by.map(([k, v]) => ({ k: CAT_SHORT[k] || k, n: Math.max(1, Math.round(v / SHEET)), label: fmtInt(v), c: CAT_COLORS[k] || PAL.gray })) },
@@ -783,6 +790,8 @@ const mePages = computed<A26Page[]>(() => {
         ...Array.from({ length: v.down }, () => ({ t: '−1', s: '', bg: PAL.ink, fg: PAL.white }))
       ] },
       v.oldest && { ty: 'panel', lead: true, k: '投过的最早的作品', v: String(v.oldest.year), u: '年', note: `${v.oldest.title}${v.oldest.authors.length ? ` · ${v.oldest.authors.map(x => x.name).join('、')}` : ''}`, to: `/page/${v.oldest.wid}`, bg: PAL.ink, fg: PAL.white },
+      !!u.read?.early?.length && { ty: 'h', text: '发布当天就 +1 的作品', note: '现在的分数' },
+      !!u.read?.early?.length && { ty: 'list', items: u.read.early.map(x => ({ n: '', ...refRow(x, ''), v: signed(x.rating) })) },
       v.oldShare != null && { ty: 'grid', lead: true, items: nn([{ v: pct0(v.oldShare), k: '投给往年页面' }, v.siteOldMedian != null && { v: pct0(v.siteOldMedian), k: '全站中位数' }]) },
       v.cats?.length && { ty: 'h', text: '投给各类作品的 +1' },
       v.cats?.length && { ty: 'pie', items: v.cats.map(([k, n]) => ({ k: USER_CAT_SHORT[k] || k, v: n, label: fmtInt(n), c: USER_CAT_C[k] || PAL.gray })) },
@@ -791,15 +800,22 @@ const mePages = computed<A26Page[]>(() => {
     ]) }))
   }
 
+  // 阅读：字数够三分之一套《三体》的用书堆开场
   const kr = u.kw?.reads
   const krItems = byCount(kr?.items)
-  if (kr && krItems[0]) {
-    const [k0, n0, d0] = krItems[0]
-    out.push(P({ id: 'me-kw-reads', title: '阅读关键词', bg: PAL.violet, lc: [PAL.ink, PAL.violet], blocks: [
-      { ty: 'hero', lead: true, label: '你的阅读关键词', big: k0, text: true, sub: d0 > 1 ? `在你投过票的 ${fmtInt(d0)} 篇作品里出现了 ${fmtInt(n0)} 次。` : `在你投过票的作品里出现了 ${fmtInt(n0)} 次。` },
-      { ty: 'h', text: `你投过票的 ${fmtInt(kr.n)} 篇作品里的词`, note: '出现次数' },
-      { ty: 'shelf', items: krItems.map(([k, n]) => ({ k, n })) }
-    ] }))
+  const rd = u.read
+  const books = rd ? Math.round(rd.han / SANTI * 3) : 0
+  if (rd && (books >= 1 || krItems[0])) {
+    const han = rd.han >= 1e5 ? { v: wan(rd.han), u: '万字' } : rd.han >= 1e4 ? { v: (rd.han / 1e4).toFixed(1), u: '万字' } : { v: fmtInt(rd.han), u: '字' }
+    const w0 = krItems[0]
+    out.push(P({ id: 'me-kw-reads', title: '阅读', bg: PAL.violet, lc: w0 ? [PAL.ink, PAL.violet] : undefined,
+      open: books < 1 ? undefined : { ty: 'piles', bg: PAL.orange, fg: PAL.ink, books, head: { k: `你投过票的 ${fmtInt(rd.n)} 篇作品`, ...han, s: rd.han >= SANTI * 0.95 ? `约等于 ${rd.han / SANTI >= 10 ? Math.round(rd.han / SANTI) : Number((rd.han / SANTI).toFixed(1))} 套《三体》三部曲` : undefined } },
+      blocks: w0 && kr ? nn<A26Block>([
+        { ty: 'hero', lead: true, label: '你的阅读关键词', big: w0[0], text: true, sub: w0[2] > 1 ? `在你投过票的 ${fmtInt(w0[2])} 篇作品里出现了 ${fmtInt(w0[1])} 次。` : `在你投过票的作品里出现了 ${fmtInt(w0[1])} 次。` },
+        books < 1 && { ty: 'panel', lead: true, k: `投过票的 ${fmtInt(rd.n)} 篇作品`, ...han, bg: PAL.orange, fg: PAL.ink },
+        { ty: 'h', text: `你投过票的 ${fmtInt(kr.n)} 篇作品里的词`, note: '出现次数' },
+        { ty: 'shelf', items: krItems.map(([k, n]) => ({ k, n })) }
+      ]) : [] }))
   }
 
   // 同好：投票最像的人、你常 +1 的作者、常 +1 你的人
@@ -914,81 +930,44 @@ const summary = computed(() => {
 })
 
 // ---------- 分享图 ----------
-const cardUrl = ref('')
-const canShare = ref(false)
-let cardBlob: Blob | null = null
-let cardSeq = 0
+const shareOpen = ref(false)
+const shareBtn = ref<HTMLElement | null>(null)
+const shareClose = ref<HTMLElement | null>(null)
+watch(shareOpen, async (v) => { await nextTick(); (v ? shareClose : shareBtn).value?.focus({ preventScroll: true }) })
+const cards = computed(() => (me.value ? annual2026Cards(me.value) : []))
+const myLink = computed(() => (me.value && import.meta.client ? `${window.location.origin}/annual2026?u=${me.value.wid}` : ''))
+/** 在哪一页点“分享”，就先给哪一张 */
+const cardFor: Record<string, A26CardKey> = { 'me-works': 'works', 'me-old-works': 'works', 'me-kw-works': 'word', 'me-kw-posts': 'word', 'me-votes': 'read', 'me-kw-reads': 'read', 'me-people': 'people' }
 
-// 分享图上的词：作品和评论轮流取，不够再用阅读关键词补，最多 5 个
-function cardWords(u: A26User): string[] {
-  const a = byCount(u.kw?.works?.items).map(x => x[0])
-  const b = byCount(u.kw?.posts?.items).map(x => x[0])
-  const out: string[] = []
-  for (let i = 0; i < 5; i++) for (const w of [a[i], b[i]]) if (w && !out.includes(w)) out.push(w)
-  for (const [w] of byCount(u.kw?.reads?.items)) if (!out.includes(w)) out.push(w)
-  return out.slice(0, 5)
-}
-
-function cardData(u: A26User): A26CardData {
-  const days = new Array(site.value?.calendar.votes.length || 0).fill(0) as number[]
-  for (const [d, n] of u.cal || []) if (d >= 0 && d < days.length) days[d] = n
-  const top = u.author?.top[0]
-  const fav = u.votes?.favAuthors?.[0]
-  return {
-    name: u.name,
-    since: !u.since ? '' : u.since === 2026 ? '今年加入' : `${u.since} 年${u.sinceApprox ? '或更早' : ''}加入`,
-    days,
-    peak: u.peak?.day ?? -1,
-    activeDays: u.activeDays || 0,
-    stats: nn([
-      u.votes && { k: '投票', v: fmtInt(u.votes.n) },
-      u.forum && { k: '发帖', v: fmtInt(u.forum.posts) },
-      u.edits && { k: '编辑', v: fmtInt(u.edits.n) },
-      u.author && { k: '发表作品', v: fmtInt(u.author.works) }
-    ]),
-    words: cardWords(u),
-    line: top ? { k: `今年分数最高的作品 ${signed(top.rating)}`, v: top.title } : fav ? { k: '+1 最多的作者', v: fav.name } : null,
-    url: `${window.location.host}/annual2026`
-  }
-}
-
-/** 头像和页面同源，画进 canvas 后仍能导出；取不到就不画 */
-async function loadAvatar(wid: number) {
+/** 头像和配图都与页面同源，画进 canvas 后仍能导出；取不到就不画 */
+async function loadImage(src: string) {
   const img = new Image()
-  img.src = `/api/avatar/${wid}`
+  img.src = src
   const ok = await Promise.race([img.decode().then(() => true, () => false), new Promise<boolean>(res => setTimeout(res, 4000, false))])
   return ok ? img : null
 }
-
-async function buildCard() {
+/** 每张只画一次，换人时重来 */
+const makeCard = computed(() => {
   const u = me.value
-  const seq = ++cardSeq
-  if (cardUrl.value) { URL.revokeObjectURL(cardUrl.value); cardUrl.value = '' }
-  cardBlob = null
-  if (!u) return
-  // canvas 不会自动触发字体下载，要先等页面字体就绪
-  const data = cardData(u)
-  await Promise.allSettled([document.fonts.load('900 100px "A26 Inter"', '2026'), document.fonts.load('900 100px "A26 Display"', `年度关键词${data.name}${data.words.join('')}${data.line?.v || ''}`)])
-  const cv = document.createElement('canvas')
-  cv.width = A26_CARD_W
-  cv.height = A26_CARD_H
-  const ctx = cv.getContext('2d')
-  if (!ctx || seq !== cardSeq) return
-  data.avatar = await loadAvatar(u.wid)
-  if (seq !== cardSeq) return
-  drawAnnual2026Card(ctx, data)
-  const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'))
-  if (!blob || seq !== cardSeq) return
-  cardBlob = blob
-  cardUrl.value = URL.createObjectURL(blob)
-}
-
-async function shareCard() {
-  if (!cardBlob || !me.value) return
-  const file = new File([cardBlob], `SCP-CN-2026-${me.value.name}.png`, { type: 'image/png' })
-  try { await navigator.share({ files: [file] }) } catch { /* 用户取消分享 */ }
-}
-watch([me, () => !!site.value], () => { if (import.meta.client) buildCard() })
+  const s = site.value
+  const done = new Map<A26CardKey, Promise<Blob | null>>()
+  return (key: A26CardKey) => {
+    if (!u || !s) return Promise.resolve(null)
+    if (!done.has(key)) {
+      const days = new Array<number>(s.calendar.votes.length).fill(0)
+      for (const [d, n] of u.cal || []) if (d >= 0 && d < days.length) days[d] = n
+      done.set(key, annual2026Card(key, u, {
+        days,
+        rankN: s.rankN || {},
+        originals: s.composition.reduce((x, c) => x + c.orig, 0),
+        url: `${window.location.origin}/annual2026`,
+        avatar: wid => (wid ? loadImage(`/api/avatar/${wid}`) : Promise.resolve(null)),
+        picture: asset => loadImage(resolveAssetUrl(`/page-images/${asset}`, bffBase))
+      }))
+    }
+    return done.get(key)!
+  }
+})
 
 /** 左栏比屏幕高时，先跟着页面滚到底再固定，否则下半截一直看不到 */
 let leadRo: ResizeObserver | null = null
@@ -1012,8 +991,6 @@ const indexOpen = ref(false)
 const idxBtn = ref<HTMLElement | null>(null)
 const idxClose = ref<HTMLElement | null>(null)
 watch(indexOpen, async (v) => { await nextTick(); (v ? idxClose : idxBtn).value?.focus({ preventScroll: true }) })
-const copied = ref(false)
-const manualLink = ref('')
 const cur = computed(() => pages.value[active.value] || pages.value[0]!)
 /** 页眉跟着它下面的颜色走：左右两栏颜色不同时，cut 是分界的横坐标 */
 const tone = ref({ l: [PAL.navy, PAL.white], r: [PAL.navy, PAL.white], cut: 0 } as { l: string[]; r: string[]; cut: number })
@@ -1068,7 +1045,6 @@ async function loadUser(wid: number) {
     if (seq !== userSeq) return
     me.value = data
     noRecord.value = false
-    manualLink.value = ''
     const url = new URL(window.location.href)
     url.searchParams.set('u', String(wid))
     window.history.replaceState(window.history.state, '', url.toString())
@@ -1086,13 +1062,6 @@ async function loadUser(wid: number) {
   }
 }
 
-async function copyLink() {
-  if (!me.value) return
-  const url = `${window.location.origin}/annual2026?u=${me.value.wid}`
-  if (!await copyText(url)) { manualLink.value = url; return }
-  copied.value = true
-  setTimeout(() => { copied.value = false }, 2000)
-}
 // 嵌在 Wikidot 的 iframe 里时剪贴板接口会被浏览器拒绝，退回选中文字再复制的老办法
 async function copyText(text: string) {
   try {
@@ -1116,8 +1085,8 @@ async function copyText(text: string) {
 
 // ← → 翻页；上下键和空格留给页内滚动
 function onKey(ev: KeyboardEvent) {
-  if (indexOpen.value) {
-    if (ev.key === 'Escape') indexOpen.value = false
+  if (indexOpen.value || shareOpen.value) {
+    if (ev.key === 'Escape') indexOpen.value = shareOpen.value = false
     return
   }
   if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return
@@ -1143,7 +1112,6 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('resize', onScroll)
   deckRef.value?.focus({ preventScroll: true }) // 让上下键、空格直接滚动页面
-  try { canShare.value = window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }) } catch { canShare.value = false }
   const u = new URL(window.location.href).searchParams.get('u')
   const hash = window.location.hash.slice(1)
   if (u && /^\d+$/.test(u)) await loadUser(Number(u)) // 嵌在 Wikidot 里时由 ListUsers 填进来
@@ -1154,7 +1122,7 @@ onMounted(async () => {
     if (el && deckRef.value) deckRef.value.scrollTop = el.offsetTop
   }
 })
-onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUrl.value); cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onScroll) })
+onBeforeUnmount(() => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onScroll) })
 </script>
 
 <style>
@@ -1196,6 +1164,8 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
   background: linear-gradient(90deg, var(--l) var(--cut), var(--r) var(--cut)); color: var(--rf); font-size: 12px; font-weight: 700; }
 .a26-hd-t { color: var(--lf);  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .a26-hd-idx { display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-right: -12px; border: 0; border-radius: 999px; background: none; color: inherit; font-size: inherit; font-weight: 800; cursor: pointer; }
+.a26-hd-r { display: flex; align-items: center; gap: 18px; }
+.a26-hd-idx.on { border: 2px solid currentColor; padding: 3px 14px; margin-right: 0; }
 .a26-hd-idx .num { opacity: .65; font-weight: 700; }
 .a26-hd-idx:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 
@@ -1248,7 +1218,6 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 .bn-name { margin: 0; font-family: var(--a26-disp); font-size: 34px; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
 .bn-sub { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.7; }
 .bn-list { --gut: 0px; width: min(560px, 100%); margin-top: 12px; }
-.end-link { box-sizing: border-box; width: min(560px, 100%); height: 48px; margin-top: 14px; padding: 0 16px; border: 2px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 15px; }
 
 /* 结尾 */
 .fin { padding: 24px 20px 0; max-width: 760px; margin: 0 auto; }
@@ -1258,13 +1227,12 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
 .end-cards .k { font-size: 12px; font-weight: 700; }
 .end-cards .v { margin-top: 2px; font-weight: 900; font-size: 28px; }
 .end-actions { margin-top: 32px; display: flex; flex-direction: column; gap: 6px; }
-.end-card { margin: 24px 0 0; aspect-ratio: 3 / 4; background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .35); }
-.end-card img { display: block; width: 100%; height: 100%; }
 .a26 .pill.off { opacity: .5; pointer-events: none; }
 .a26 a.txtbtn { display: inline-flex; align-items: center; justify-content: center; }
 .end-note { margin-top: 28px; border-top: 2px solid rgba(255, 255, 255, .4); padding-top: 14px; font-size: 12px; line-height: 1.8; opacity: .8; }
 .end-note p { margin: 0; }
-.end-note .b { margin-bottom: 6px; font-weight: 900; }
+.end-note summary { font-size: 13px; font-weight: 900; cursor: pointer; }
+.end-note[open] summary { margin-bottom: 6px; }
 
 /* 目录 */
 .a26-ix { position: fixed; z-index: 40; inset: 0; background: #1b2440; color: #fff; overflow-y: auto; }
@@ -1319,13 +1287,9 @@ onBeforeUnmount(() => { cardSeq++; if (cardUrl.value) URL.revokeObjectURL(cardUr
   .bn-sub { font-size: 19px; }
 
   .fin { padding-top: 0; }
+  .fin.has-card { width: 100%; max-width: 1168px; box-sizing: border-box; }
   .end-t { font-size: 72px; }
-  .end-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .end-cards .v { font-size: 34px; }
   .end-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
-  .fin.has-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; column-gap: clamp(56px, 7vw, 112px); width: 100%; max-width: 1168px; box-sizing: border-box; }
-  .fin.has-card .end-card { grid-column: 2; grid-row: 1 / span 3; margin: 0; height: min(76vh, 800px); }
-  .fin.has-card .end-t { align-self: end; }
 
   .a26-ix-in { padding: 0 40px 56px; }
   .a26-ix-head { height: 72px; font-size: 24px; }

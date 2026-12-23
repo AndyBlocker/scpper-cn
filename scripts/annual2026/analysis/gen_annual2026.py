@@ -18,6 +18,7 @@ from visuals import kwic, links, reps, slot_grid, trending, works_txt
 from features import site_features
 import kw_case
 import scenes
+from share import share_extras
 
 DEST = os.path.join(OUT, os.environ.get('A26_DEST', 'annual2026'))
 os.makedirs(os.path.join(DEST, 'users'), exist_ok=True)
@@ -219,7 +220,8 @@ for c_ in SITE['contests']:
 SITE['kw'] = KW_SITE
 import sys as _sys
 if '--site-only' in _sys.argv:
-    SITE['userCount'] = json.load(open(os.path.join(DEST, 'site.json'))).get('userCount', 0)
+    _old = json.load(open(os.path.join(DEST, 'site.json')))
+    SITE['userCount'] = _old.get('userCount', 0); SITE['rankN'] = _old.get('rankN', {})
     json.dump(SITE, open(os.path.join(DEST, 'site.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     from user_dist import patch as _ud; _ud(DEST)
     print('site only'); raise SystemExit(0)
@@ -345,6 +347,7 @@ def bucket(y):
 BUCKETS = ['2026', '2025', '2021–2024', '2016–2020', '2015 及以前']
 
 EXTRA = user_extras(p, v, f, u, ref_row)
+SHARE, SITE['rankN'], work_rank, han = share_extras(p, vn, calc.groupby(level=0).size(), ff.groupby('uid').size(), rr.groupby('uid').size(), ref_row, START, END)
 vg = dict(tuple(vn.groupby('uid')))
 fg = dict(tuple(ff.groupby('uid')))
 rg = dict(tuple(rr.groupby('uid')))
@@ -431,10 +434,16 @@ for uid in users_all:
         # 时间线：最多 10 篇，多于 10 篇时取分数最高的，按发表日期排列
         tl = live.head(10).sort_values('pub_local')
         au['list'] = [dict(title=x.title, rating=int(x.rating), wid=int(x.wid), kind=x.kind, cat=x.cat, d=str(x.pub_local.date()), **({'img': IMG[x.page_id]} if x.page_id in IMG else {}), **{k: y for k, y in credit(x.page_id).items() if k == 'sub'}) for x in tl.itertuples()]
+        lo = live[live.original & (live['cat'] != 'other')]
+        if len(lo):
+            b0 = lo.iloc[0]
+            au['best'] = dict(title=b0.title, rating=int(b0.rating), wid=int(b0.wid), cat=b0['cat'], rk=work_rank[int(b0.page_id)], **({'img': IMG[b0.page_id]} if b0.page_id in IMG else {}), **{k: y for k, y in credit(b0.page_id).items() if k == 'sub'})
+            au['han'] = int(sum(han.get(int(i), 0) for i in lo.page_id))
         if uid in fans: au['fans'] = fans[uid]
         if uid in walls: au['wall'] = walls[uid]
         o['author'] = au
     o['reencounter'] = int(reenc.get(uid, 0))
+    o.update(SHARE.get(int(uid), {}))
     if 'oldWorks' in ex: o['oldWorks'] = ex['oldWorks']
     if 'back' in ex: o['back'] = ex['back']
     # newcomer
