@@ -164,7 +164,9 @@ useHead({
   meta: [{ name: 'description', content: 'SCP 中文站 2026 年度数据：各类作品、年度高分、竞赛、翻译、投票、新用户与讨论区，以及个人数据。' }]
 })
 
-const { $bff } = useNuxtApp()
+const nuxtApp = useNuxtApp()
+const { $bff } = nuxtApp
+if (import.meta.client && !nuxtApp.isHydrating) (window as any).__a26Moved = 0 // 从站内其他页面进来，重新计
 const bffBase = normalizeBffBase((useRuntimeConfig().public as any)?.bffBase)
 const { user: authUser, fetchCurrentUser } = useAuth()
 const { data: siteData, refresh: refreshSite } = await useAsyncData('annual2026-site', () => ($bff as any)('/annual-summary/2026/site.json', { retry: 2, retryDelay: 300 }) as Promise<A26Site>)
@@ -1062,7 +1064,11 @@ onBeforeUnmount(() => { fitRo?.disconnect(); cancelAnimationFrame(fitRaf); windo
 
 // ---------- 翻页与定位 ----------
 // 读者动过就不再按 # 定位。慢设备上读者会比页面脚本先动，所以放在页面开头就开始听
-useHead({ script: [{ key: 'a26-moved', innerHTML: "['wheel','touchmove','keydown','pointerdown'].forEach(function(e){addEventListener(e,function(){window.__a26Moved=1},{once:true,passive:true,capture:true})})" }] })
+const MOVE_EV = ['wheel', 'touchmove', 'keydown', 'pointerdown']
+const onMove = () => { (window as any).__a26Moved = 1 }
+useHead({ script: [{ key: 'a26-moved', innerHTML: `${JSON.stringify(MOVE_EV)}.forEach(function(e){addEventListener(e,function(){window.__a26Moved=1},{once:true,passive:true,capture:true})})` }] })
+onMounted(() => MOVE_EV.forEach(e => window.addEventListener(e, onMove, { passive: true, capture: true })))
+onBeforeUnmount(() => MOVE_EV.forEach(e => window.removeEventListener(e, onMove, { capture: true })))
 const deckRef = ref<HTMLElement | null>(null)
 const active = ref(0)
 const indexOpen = ref(false)
