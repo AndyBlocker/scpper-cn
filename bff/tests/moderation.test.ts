@@ -17,10 +17,21 @@ describe('moderation access and input validation', () => {
 
   test.each([401, 403, 409, 500])('rejects failed admin checks (%s) before DB access', async (status) => {
     session(status);
-    for (const path of ['', '/preview', '/12/revoke']) {
+    for (const path of ['', '/preview', '/forum/preview', '/forum/apply', '/12/revoke']) {
       await request(app).post('/admin/moderation' + path).send({}).expect(status === 500 ? 503 : status);
     }
     await request(app).get('/admin/moderation').expect(status === 500 ? 503 : status);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  test('requires an unambiguous lookup and a bounded, explicit thread selection', async () => {
+    session(200, 'operator');
+    for (const body of [{}, { threadId: 1, authorId: 1 }, { threadId: -1 }, { authorId: 1, offset: -1 }]) {
+      await request(app).post('/admin/moderation/forum/preview').send(body).expect(400);
+    }
+    for (const threadIds of [[], [1, 1], [0], ['1'], Array.from({ length: 51 }, (_, i) => i + 1)]) {
+      await request(app).post('/admin/moderation/forum/apply').send({ threadIds, reason: 'test' }).expect(400);
+    }
     expect(query).not.toHaveBeenCalled();
   });
 

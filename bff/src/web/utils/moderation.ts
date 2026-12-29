@@ -13,6 +13,7 @@ export function validId(value: unknown): value is number {
 
 export function parseTarget(input: unknown): ModerationTarget | null {
   if (!input || typeof input !== 'object') return null;
+  if ('forumThreadId' in input || 'threadIds' in input) return null;
   const { type, pageWikidotId, userWikidotId, revisionWikidotId } = input as ModerationTarget;
   if (type === 'USER_REVISION' && validId(userWikidotId) && pageWikidotId == null && revisionWikidotId == null) {
     return { type, userWikidotId };
@@ -68,17 +69,18 @@ export async function revokeRule(pool: Pool, id: number, actor: string) {
   return rows[0] ?? null;
 }
 
-export async function listRules(pool: Pool, state: string, targetId: number | null, offset: number, limit = 20) {
+export async function listRules(pool: Pool, state: string, targetId: number | null, offset: number, limit = 20, type: string | null = null) {
   const { rows } = await pool.query(`
     WITH filtered AS (
       SELECT * FROM "ContentModerationRule"
       WHERE ($1 = 'all' OR ("revokedAt" IS NULL) = ($1 = 'active'))
-        AND ($2::int IS NULL OR $2 IN ("pageWikidotId", "userWikidotId", "revisionWikidotId"))
+        AND ($2::int IS NULL OR $2 IN ("pageWikidotId", "userWikidotId", "revisionWikidotId", "forumThreadId"))
+        AND ($5::text IS NULL OR type::text = $5)
     ), page AS (
       SELECT * FROM filtered ORDER BY id DESC LIMIT $3 OFFSET $4
     )
     SELECT (SELECT COUNT(*)::int FROM filtered) AS total,
            COALESCE((SELECT json_agg(page ORDER BY id DESC) FROM page), '[]'::json) AS items
-  `, [state, targetId, limit, offset]);
+  `, [state, targetId, limit, offset, type]);
   return rows[0];
 }

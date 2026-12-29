@@ -127,9 +127,9 @@ export class ForumInteractionAlertJob {
         p."createdByWikidotId" AS "createdByWikidotId",
         p."createdByName" AS "createdByName",
         parent."createdByWikidotId" AS "parentCreatedByWikidotId"
-      FROM "ForumPost" p
-      JOIN "ForumThread" t ON t.id = p."threadId"
-      LEFT JOIN "ForumPost" parent ON parent.id = p."parentId"
+      FROM "PublicForumPost" p
+      JOIN "PublicForumThread" t ON t.id = p."threadId"
+      LEFT JOIN "PublicForumPost" parent ON parent.id = p."parentId"
       WHERE p.id = ANY(${postIdArray})
         AND p."isDeleted" = false
         AND p."createdByType" = 'user'

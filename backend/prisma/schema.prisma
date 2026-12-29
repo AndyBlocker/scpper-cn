@@ -1247,6 +1247,7 @@ enum ContentModerationType {
   PAGE
   USER_REVISION
   REVISION
+  FORUM_THREAD
 }
 
 // Stable Wikidot identifiers survive replacement of per-version snapshots.
@@ -1257,6 +1258,7 @@ model ContentModerationRule {
   pageWikidotId     Int?
   userWikidotId     Int?
   revisionWikidotId Int?
+  forumThreadId     Int?
   reason            String                @db.VarChar(500)
   createdBy         String
   createdAt         DateTime              @default(now()) @db.Timestamptz(3)

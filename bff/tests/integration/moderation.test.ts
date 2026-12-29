@@ -174,6 +174,52 @@ suite('content moderation on PostgreSQL', () => {
     expect((await client.query('SELECT id FROM "PublicForumInteractionAlert"')).rowCount).toBe(1);
   });
 
+  test('standalone threads are reviewed and revoked individually, never by author wildcard', async () => {
+    await client.query(`
+      INSERT INTO "ForumCategory" (id, title, "threadsCount", "postsCount", "updatedAt") VALUES (61, 'Review', 3, 1, now());
+      INSERT INTO "ForumThread" (id, "categoryId", title, "createdByWikidotId", "postCount", "updatedFieldAt") VALUES
+        (62, 61, 'moderatedthread', 22001, 1, now()),
+        (63, 61, 'emptythread', 22001, 0, now()),
+        (64, 61, 'unrelated', 22002, 0, now());
+      INSERT INTO "ForumPost" (id, "threadId", "createdByWikidotId", title) VALUES (65, 62, 22002, 'reply');
+      INSERT INTO "ForumInteractionAlert" ("recipientUserId", type, "postId", "threadId") VALUES (22, 'DIRECT_REPLY', 65, 62);
+    `);
+    const path = '/forums/categories/61/threads';
+    const category = async () => (await get('/forums/categories').expect(200)).body.find((c: { id: number }) => c.id === 61);
+    const apply = (threadIds: number[]) => post('/forum/apply', { authorId: 22001, threadIds, reason: 'test' });
+    await get('/forums/threads/62').expect(200);
+    expect((await get(path)).body.total).toBe(3);
+    expect(await category()).toMatchObject({ threadsCount: 3, postsCount: 1 });
+    const preview = (await post('/forum/preview', { authorId: 22001 }).expect(200)).body;
+    expect(preview.total).toBe(2);
+    expect(preview.items).toContainEqual(expect.objectContaining({ id: 62, linked: false, posts: 1, others: 1 }));
+    expect(preview.items).toContainEqual(expect.objectContaining({ id: 63, posts: 0, others: 0 }));
+    await apply([62,64]).expect(409);
+    await apply([62,62]).expect(400);
+    expect((await get('/forums/search?q=moderatedthread')).body.total).toBe(1);
+    const { items } = (await apply([62,63]).expect(201)).body;
+    expect(items).toHaveLength(2);
+    await apply([62,63]).expect(409);
+    const matching = (await get(admin + '?type=FORUM_THREAD&targetId=62')).body;
+    expect(matching.total).toBe(1);
+    expect(matching.items[0]).toMatchObject({ type: 'FORUM_THREAD', forumThreadId: 62 });
+    expect((await post('/forum/preview', { threadId: 62 })).body.items[0].hidden).toBe(true);
+    await get('/forums/threads/62').expect(404);
+    await get('/forums/threads/64').expect(200);
+    expect((await get(path)).body.total).toBe(1);
+    expect(await category()).toMatchObject({ threadsCount: 1, postsCount: 0 });
+    expect((await get('/forums/search?q=moderatedthread')).body.total).toBe(0);
+    expect((await client.query('SELECT id FROM "PublicForumInteractionAlert" WHERE "threadId"=62')).rowCount).toBe(0);
+    await client.query(`INSERT INTO "ForumThread" (id, "categoryId", title, "createdByWikidotId", "updatedFieldAt")
+      VALUES (66, 61, 'new', 22001, now())`);
+    await get('/forums/threads/66').expect(200);
+    await revoke(matching.items[0].id);
+    await get('/forums/threads/62').expect(200);
+    await get('/forums/threads/63').expect(404);
+    await revoke(items.find((item: { forumThreadId: number }) => item.forumThreadId === 63).id);
+    expect((await get(path)).body.total).toBe(4);
+  });
+
   test('user rules apply to future imports and hide old activity alerts while preserving attribution', async () => {
     await client.query(`
       INSERT INTO "UserFollow" (id, "followerId", "targetUserId") VALUES (51, 22, 21);

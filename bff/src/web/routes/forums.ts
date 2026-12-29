@@ -77,9 +77,16 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
     try {
       const result = await cache.remember('forums:categories', 300, async () => {
         const { rows } = await readPool.query(`
-          SELECT id, title, description, "threadsCount", "postsCount",
-                 "lastSyncedAt", "createdAt"
-          FROM "ForumCategory"
+          SELECT c.id, c.title, c.description,
+                 GREATEST(0, c."threadsCount" - COALESCE(h.threads, 0))::int AS "threadsCount",
+                 GREATEST(0, c."postsCount" - COALESCE(h.posts, 0))::int AS "postsCount",
+                 c."lastSyncedAt", c."createdAt"
+          FROM "ForumCategory" c
+          LEFT JOIN (
+            SELECT t."categoryId", COUNT(*) AS threads, SUM(t."postCount") AS posts
+            FROM "HiddenForumThread" hidden JOIN "ForumThread" t ON t.id = hidden.id
+            WHERE NOT t."isDeleted" GROUP BY t."categoryId"
+          ) h ON h."categoryId" = c.id
           ORDER BY "postsCount" DESC
         `);
         return rows;
