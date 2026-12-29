@@ -295,6 +295,24 @@ test('takeover 同时清理目标账号与原绑定账号的预热缓存', async
   }
 });
 
+test('复核后身份发生变化时拒绝换绑、转移与解绑', async () => {
+  const database = installDatabaseHarness([
+    storedAccount('target', 'target@example.com', 1001, '2026-07-30T06:00:00.500Z'),
+    storedAccount('owner', 'owner@example.com', 2001, '2026-07-30T06:00:01.000Z')
+  ]);
+  try {
+    const args = { email: 'target@example.com', wikidotId: 2001, force: true, takeover: true };
+    await assert.rejects(linkWikidotUser({ ...args, expectedLinkedId: null }), /绑定已变化/);
+    await assert.rejects(linkWikidotUser({ ...args, expectedOwnerId: 'old-owner' }), /持有人已变化/);
+    await assert.rejects(unlinkWikidotUser({ email: args.email, expectedLinkedId: 1002 }), /绑定已变化/);
+    assert.equal(database.pinCalls.length, 0);
+    assert.equal(database.transactionOptions.length, 0);
+  } finally {
+    database.restore();
+    __authCacheTesting.reset();
+  }
+});
+
 test('BFF pre-pin 失败时 unlink 不启动身份写事务', async () => {
   __authCacheTesting.reset();
   const database = installDatabaseHarness([

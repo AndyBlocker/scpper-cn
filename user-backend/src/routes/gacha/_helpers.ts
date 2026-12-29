@@ -1232,7 +1232,11 @@ export const cardCreateSchema = z.object({
   imageUrl: z.string().url().optional()
 });
 
-export const cardUpdateSchema = cardCreateSchema.partial();
+export const cardUpdateSchema = cardCreateSchema.partial().extend({
+  wikidotId: cardCreateSchema.shape.wikidotId.nullable(),
+  pageId: cardCreateSchema.shape.pageId.nullable(),
+  imageUrl: cardCreateSchema.shape.imageUrl.nullable()
+});
 
 export const periodSchema = z.enum(['7d', '30d', 'all']).default('7d');
 
@@ -1247,6 +1251,9 @@ export const cardListQuerySchema = z.object({
 });
 
 export const cardBatchAdjustSchema = z.object({
+  preview: z.boolean().optional(),
+  selection: z.string().optional(),
+  search: z.string().trim().max(200).optional(),
   poolId: z.string().trim().optional(),
   includeTags: z.array(z.string().trim().min(1)).max(30).optional().default([]),
   excludeTags: z.array(z.string().trim().min(1)).max(30).optional().default([]),
@@ -1274,6 +1281,8 @@ export const economyUpdateSchema = z.object({
 });
 
 export const walletAdjustSchema = z.object({
+  expectedBalance: z.number().int().optional(),
+  expectedCount: z.number().int().nonnegative().optional(),
   scope: z.enum(['user', 'all']).default('user'),
   userId: z.string().trim().optional(),
   email: z.string().trim().email().optional(),

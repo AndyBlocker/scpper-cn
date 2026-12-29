@@ -1,14 +1,22 @@
+import { createHash, randomUUID } from 'node:crypto';
 import type { Router } from 'express';
 import { Prisma, GachaRarity } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
+import { INITIAL_WALLET_BALANCE } from './shared/constants.js';
 import * as h from './_helpers.js';
 
 export function registerAdminRoutes(router: Router) {
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
+
   router.get('/economy', async (_req, res, next) => {
     try {
       const rewards = await h.loadRarityRewards(prisma, true);
-      res.json({ ok: true, rewards });
+      // In-game dismantling uses fixed base values plus affix bonuses.
+      res.json({ ok: true, rewards, dismantleBase: h.DEFAULT_DISMANTLE_REWARD_BY_RARITY });
     } catch (error) {
       next(error);
     }
@@ -43,6 +51,27 @@ export function registerAdminRoutes(router: Router) {
     }
   });
 
+  router.post('/wallets/preview', async (req, res, next) => {
+    try {
+      const payload = h.walletAdjustSchema.parse(req.body ?? {});
+      if (payload.scope === 'all') {
+        const [total, insufficient] = await prisma.$transaction([
+          prisma.gachaWallet.count(),
+          prisma.gachaWallet.count({ where: { balance: { lt: -payload.delta } } })
+        ]);
+        return res.json({ total, insufficient, requestId: randomUUID() });
+      }
+      const user = await prisma.userAccount.findUnique({
+        where: payload.userId ? { id: payload.userId } : { email: payload.email!.toLowerCase() },
+        select: { id: true, displayName: true, email: true }
+      });
+      if (!user) return res.status(404).json({ error: '未找到目标用户' });
+      const wallet = await prisma.gachaWallet.findUnique({ where: { userId: user.id }, select: { balance: true } });
+      const balance = wallet?.balance ?? INITIAL_WALLET_BALANCE;
+      res.json({ total: 1, requestId: randomUUID(), user, balance, willCreate: !wallet, insufficient: Number(balance + payload.delta < 0) });
+    } catch (error) { next(error); }
+  });
+
   router.post('/wallets/adjust', async (req, res, next) => {
     try {
       if (!req.authUser) {
@@ -51,6 +80,7 @@ export function registerAdminRoutes(router: Router) {
       }
       const payload = h.walletAdjustSchema.parse(req.body ?? {});
       const adminId = req.authUser.id;
+      const scope = h.buildIdempotencyScope(req, adminId);
       const metadataBase: Prisma.JsonObject = {
         scope: payload.scope,
         adminId,
@@ -70,9 +100,12 @@ export function registerAdminRoutes(router: Router) {
           res.status(404).json({ error: '未找到目标用户' });
           return;
         }
-        const wallet = await h.runSerializableTransaction(async (tx) => {
+        const result = await h.executeIdempotent(scope, async (tx) => {
           const ensured = await h.ensureWallet(tx, user.id);
-          return h.applyWalletDelta(
+          if (payload.expectedBalance != null && payload.expectedBalance !== ensured.balance) {
+            throw Object.assign(new Error('钱包余额已变化，请重新预览'), { status: 409 });
+          }
+          const wallet = await h.applyWalletDelta(
             tx,
             ensured,
             payload.delta,
@@ -80,15 +113,18 @@ export function registerAdminRoutes(router: Router) {
             { ...metadataBase, targetUserId: user.id },
             payload.allowNegative
           );
+          return { statusCode: 200, responseJson: { ok: true, wallet } };
         });
-        res.json({ ok: true, wallet });
-        return;
+        return res.status(result.statusCode).json(result.responseJson);
       }
 
-      const summary = await h.runSerializableTransaction(async (tx) => {
+      const summary = await h.executeIdempotent(scope, async (tx) => {
         const wallets = await tx.gachaWallet.findMany({ select: { id: true, userId: true, balance: true } });
+        if (payload.expectedCount != null && payload.expectedCount !== wallets.length) {
+          throw Object.assign(new Error('钱包数量已变化，请重新预览'), { status: 409 });
+        }
         if (wallets.length === 0) {
-          return { updated: 0 };
+          return { statusCode: 200, responseJson: { ok: true, updated: 0 } };
         }
         if (payload.delta < 0 && !payload.allowNegative) {
           const insufficient = wallets.filter((wallet) => wallet.balance + payload.delta < 0);
@@ -117,17 +153,17 @@ export function registerAdminRoutes(router: Router) {
             metadata: { ...metadataBase }
           }))
         });
-        return { updated: wallets.length };
+        return { statusCode: 200, responseJson: { ok: true, updated: wallets.length } };
       });
 
-      res.json({ ok: true, updated: summary.updated });
+      res.status(summary.statusCode).json(summary.responseJson);
     } catch (error: any) {
       if (error instanceof z.ZodError) {
         res.status(400).json({ error: error.issues[0]?.message ?? '参数错误' });
         return;
       }
-      if (error?.status === 400) {
-        res.status(400).json({ error: error.message });
+      if (error?.status === 400 || error?.status === 409) {
+        res.status(error.status).json({ error: error.message });
         return;
       }
       next(error);
@@ -286,7 +322,7 @@ export function registerAdminRoutes(router: Router) {
         prisma.gachaCardDefinition.findMany({
           where,
           include: { pool: true },
-          orderBy: [{ rarity: 'desc' }, { weight: 'desc' }, { createdAt: 'desc' }],
+          orderBy: [{ rarity: 'desc' }, { weight: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
           skip: offset,
           take: limit
         })
@@ -378,7 +414,10 @@ export function registerAdminRoutes(router: Router) {
       if (endsAtRaw !== undefined && endsAtRaw !== null && endsAt === null) {
         return res.status(400).json({ error: '结束时间格式错误' });
       }
-      if (startsAt && endsAt && endsAt !== null && startsAt >= endsAt) {
+      const current = await prisma.gachaGlobalBoost.findUnique({ where: { id } });
+      if (!current) return res.status(404).json({ error: '加成不存在' });
+      const end = endsAt === undefined ? current.endsAt : endsAt;
+      if (end && (startsAt ?? current.startsAt) >= end) {
         return res.status(400).json({ error: '结束时间需晚于开始时间' });
       }
       const data: Prisma.GachaGlobalBoostUpdateInput = {
@@ -473,8 +512,13 @@ export function registerAdminRoutes(router: Router) {
         return;
       }
       const payload = h.poolUpdateSchema.parse(req.body ?? {});
-      const startsAt = payload.startsAt !== undefined ? h.toDate(payload.startsAt) : undefined;
-      const endsAt = payload.endsAt !== undefined ? h.toDate(payload.endsAt) : undefined;
+      const current = await prisma.gachaPool.findUnique({ where: { id } });
+      if (!current) return res.status(404).json({ error: '尚未初始化常驻卡池' });
+      const startsAt = payload.startsAt !== undefined ? h.toDate(payload.startsAt) : current.startsAt;
+      const endsAt = payload.endsAt !== undefined ? h.toDate(payload.endsAt) : current.endsAt;
+      if ((payload.startsAt && !startsAt) || (payload.endsAt && !endsAt)) {
+        return res.status(400).json({ error: '卡池时间格式错误' });
+      }
       if (startsAt && endsAt && startsAt >= endsAt) {
         return res.status(400).json({ error: '结束时间需晚于开始时间' });
       }
@@ -543,7 +587,7 @@ export function registerAdminRoutes(router: Router) {
       const { id } = req.params;
       const payload = h.cardUpdateSchema.parse(req.body ?? {});
       const card = await prisma.gachaCardDefinition.update({
-        where: { id },
+        where: { id, poolId: h.PERMANENT_POOL_ID },
         data: {
           title: payload.title,
           rarity: payload.rarity,
@@ -570,7 +614,7 @@ export function registerAdminRoutes(router: Router) {
     try {
       const { id } = req.params;
       const card = await prisma.gachaCardDefinition.findUnique({
-        where: { id },
+        where: { id, poolId: h.PERMANENT_POOL_ID },
         select: { id: true, title: true }
       });
       if (!card) {
@@ -641,20 +685,24 @@ export function registerAdminRoutes(router: Router) {
       if (excludeTags.length) {
         andConditions.push({ NOT: { tags: { hasSome: excludeTags } } });
       }
+      if (payload.search) {
+        andConditions.push({ OR: [
+          { title: { contains: payload.search, mode: 'insensitive' } },
+          { tags: { hasSome: [payload.search.toLowerCase()] } }
+        ] });
+      }
       if (andConditions.length) {
         where.AND = andConditions;
       }
 
       const cards = await prisma.gachaCardDefinition.findMany({
         where,
-        select: { id: true, weight: true }
+        select: { id: true, weight: true },
+        orderBy: { id: 'asc' }
       });
-      if (cards.length === 0) {
-        res.json({ ok: true, matched: 0, updated: 0 });
-        return;
-      }
-
+      // Retired variants have zero weight. Rounding them up would return them to the draw pool.
       const updates = cards
+        .filter(card => card.weight > 0)
         .map((card) => {
           const currentWeight = card.weight ?? h.DEFAULT_CARD_WEIGHT;
           let target = payload.setWeight ?? currentWeight;
@@ -667,30 +715,43 @@ export function registerAdminRoutes(router: Router) {
         })
         .filter((entry): entry is { id: string; weight: number } => entry !== null);
 
-      if (updates.length === 0) {
-        res.json({ ok: true, matched: cards.length, updated: 0 });
-        return;
+      const selection = createHash('sha256').update(JSON.stringify([cards, updates])).digest('hex');
+      if (payload.preview) {
+        return res.json({ ok: true, matched: cards.length, updated: updates.length, retired: cards.filter(card => card.weight <= 0).length, selection });
       }
-
-      const batches: Array<typeof updates> = [];
-      for (let i = 0; i < updates.length; i += 100) {
-        batches.push(updates.slice(i, i + 100));
+      if (!payload.selection || selection !== payload.selection) {
+        return res.status(409).json({ error: '卡片范围或权重发生变化，请重新预览' });
       }
-
-      for (const batch of batches) {
-        // eslint-disable-next-line no-await-in-loop
-        await prisma.$transaction(
-          batch.map((entry) => prisma.gachaCardDefinition.update({
-            where: { id: entry.id },
-            data: { weight: entry.weight }
-          }))
-        );
-      }
-
+      if (!updates.length) return res.json({ ok: true, matched: cards.length, updated: 0 });
+      // Commit the reviewed set together, or roll back if an editor changed a weight.
+      const byId = new Map(cards.map(card => [card.id, card.weight]));
+      const changes = updates.map((entry) => ({ ...entry, previous: byId.get(entry.id) }));
+      await prisma.$transaction(async tx => {
+        const changed = await tx.$executeRaw`
+          UPDATE "GachaCardDefinition" AS c
+          SET weight = x.weight, "updatedAt" = NOW()
+          FROM jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) AS x(id text, weight int, previous int)
+          WHERE c.id = x.id AND c.weight = x.previous AND c."poolId" = ${h.PERMANENT_POOL_ID}
+        `;
+        if (changed !== changes.length) throw new Error('stale_weights');
+      });
       h.invalidateDrawPoolCache();
-      res.json({ ok: true, matched: cards.length, updated: updates.length });
+      res.json({ ok: true, matched: cards.length, updated: changes.length });
     } catch (error) {
+      if (error instanceof Error && error.message === 'stale_weights') {
+        return res.status(409).json({ error: '权重已变化，请重新预览' });
+      }
       next(error);
     }
+  });
+
+  router.use((error: unknown, _req: import('express').Request, res: import('express').Response, next: import('express').NextFunction) => {
+    if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues[0]?.message ?? '参数错误' });
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2025') return res.status(404).json({ error: '记录不存在或不属于常驻卡池' });
+      if (error.code === 'P2002') return res.status(409).json({ error: '记录已存在' });
+      if (error.code === 'P2003') return res.status(409).json({ error: '卡池未初始化或卡片仍有关联记录' });
+    }
+    next(error);
   });
 }
