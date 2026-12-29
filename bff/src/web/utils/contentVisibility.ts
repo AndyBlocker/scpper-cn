@@ -30,18 +30,19 @@ export function contentVisibility(pool: Pool): RequestHandler {
       res.locals.hiddenPages = new Set(hidden);
       const hiddenUsers = new Set(profiles.map(p => p.wikidotId));
       res.locals.hiddenUsers = hiddenUsers;
-      if (hiddenUsers.size && /^\/annual-summary\//i.test(req.originalUrl)) {
+      let path: string;
+      try {
+        // Follow the pathname Express matched, including mounted prefixes.
+        path = decodeURIComponent(req.baseUrl + req.path);
+      } catch {
+        return res.status(400).json({ error: 'invalid_path' });
+      }
+      if (hiddenUsers.size && /^\/annual-summary\//i.test(path)) {
         // Legacy summaries sometimes store an author label without an ID.
         const { rows } = await pool.query<{ displayName: string | null; username: string | null }>(
           'SELECT "displayName", username FROM "User" WHERE "wikidotId" = ANY($1::int[])', [[...hiddenUsers]]
         );
         res.locals.hiddenAuthorNames = new Set(rows.flatMap(row => [row.displayName, row.username]).filter(Boolean));
-      }
-      let path: string;
-      try {
-        path = decodeURIComponent(req.originalUrl.split('?')[0]);
-      } catch {
-        return res.status(400).json({ error: 'invalid_path' });
       }
       // Forward only the avatar agent's single-segment paths. In particular,
       // proxy path normalization must never turn an unchecked //ID into /ID.

@@ -1,4 +1,4 @@
-import { createServer as createUpstream } from 'node:http';
+import { createServer as createUpstream, get as httpGet } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
@@ -31,6 +31,20 @@ test('the full BFF stack guards direct and legacy avatars before proxying', asyn
       await request(app).get(path).expect(404);
     }
     await request(app).head('/avatar//42').expect(404);
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const port = (server.address() as AddressInfo).port;
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        httpGet({ host: '127.0.0.1', port, path: 'http://localhost/avatar/42' }, res => {
+          res.resume();
+          resolve(res.statusCode);
+        }).on('error', reject);
+      });
+      expect(status).toBe(404);
+    } finally {
+      server.close();
+    }
     for (const path of ['/css-proxy', '/api/css-proxy']) {
       for (const query of ['userid=42', 'userid=7&amp;userid=42']) {
         const url = 'https://www.wikidot.com/avatar.php?' + query;
