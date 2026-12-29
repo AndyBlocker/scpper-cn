@@ -153,6 +153,65 @@ suite('content moderation on PostgreSQL', () => {
     expect((await client.query('SELECT COUNT(*)::int AS n FROM "Revision"')).rows[0].n).toBe(5);
   });
 
+  test('profiles are undiscoverable but articles, votes, replies and their positions survive', async () => {
+    await client.query('SAVEPOINT profile_rule');
+    try {
+      await client.query(`
+        UPDATE "User" SET username = 'private_editor' WHERE id = 21;
+        INSERT INTO "Attribution" ("pageVerId", "userId", type) VALUES (104, 21, 'AUTHOR');
+        INSERT INTO "Vote" ("pageVersionId", "userId", direction, timestamp) VALUES (104, 21, 1, now());
+        INSERT INTO "ForumCategory" (id,title,"updatedAt") VALUES (51,'fixture',now());
+        INSERT INTO "ForumThread" (id,"categoryId",title,"createdByName","createdByWikidotId","updatedFieldAt")
+          VALUES (52,51,'retained title','old name',22001,now());
+        INSERT INTO "ForumPost" (id,"threadId","parentId","createdByName","createdByWikidotId","textHtml","createdAt")
+          VALUES (53,52,NULL,'old name',22001,'retained post',now()),(54,52,53,'正常作者',22002,'other reply',now());
+        INSERT INTO "ForumInteractionAlert" ("recipientUserId",type,"postId","threadId","actorWikidotId","actorName")
+          VALUES (22,'DIRECT_REPLY',53,52,22001,'old name');
+      `);
+      const profileRule = { ...user, type: 'USER_PROFILE' };
+      const preview = await post('/preview', profileRule).expect(200);
+      expect(preview.body).toMatchObject({ label: '测试编辑', pages: 1, posts: 1, threads: 1 });
+      const byId = '/users/by-wikidot-id?wikidotId=22001';
+      const search = '/search/users?query=private_editor';
+      await get(byId).expect(200);
+      expect((await get(search).expect(200)).body.total).toBe(1);
+      expect((await get('/forums/threads/52')).text).toContain('old name');
+      const hidden = (await post('', profileRule).expect(201)).body;
+      await post('', profileRule).expect(409);
+      for (const url of [byId, '/users/21', '/users/22001/stats', '/users/22001/votes',
+        '/forums/users/22001/posts', '/stats/users/21/daily', '/users/22001/relations/users']) {
+        await get(url).expect(404);
+      }
+      await get('/users/22').expect(200);
+      for (const url of [search, search + '&isRegex=true']) {
+        expect((await get(url).expect(200)).body).toEqual({ total: 0, results: [] });
+      }
+      expect((await get('/search/all?query=private_editor').expect(200)).body.meta.counts.users).toBe(0);
+      for (const url of ['/pages/11002/attributions', '/pages/11002/votes/fuzzy', '/forums/threads/52']) {
+        const response = await get(url).expect(200);
+        expect(response.text).toContain('[用户已隐藏]');
+        expect(response.text).not.toMatch(/22001|old name|测试编辑|private_editor/);
+      }
+      const stats = (await get('/forums/stats').expect(200)).body;
+      expect(stats.postsCount).toBe(2);
+      expect(stats.topPosters.map((row: { wikidotId: number }) => row.wikidotId)).toEqual([22002]);
+      const thread = (await get('/forums/threads/52')).body;
+      expect(thread.thread).toMatchObject({ title: 'retained title', createdByWikidotId: null });
+      expect(thread.posts[0]).toMatchObject({ floor: 1, textHtml: 'retained post', authorExists: false, isHidden: false });
+      expect(thread.posts[1]).toMatchObject({ floor: 2, textHtml: 'other reply', parentCreatedByName: '[用户已隐藏]' });
+      expect((await client.query('SELECT id FROM "PublicForumInteractionAlert" WHERE "postId" = 53')).rowCount).toBe(0);
+      expect((await client.query('SELECT id FROM "PublicRevision" WHERE id = 203')).rowCount).toBe(1);
+      const edits = (await post('', user).expect(201)).body;
+      await revoke(hidden.id);
+      expect((await get(byId).expect(200)).body.displayName).toBe('测试编辑');
+      expect((await get('/users/22001/revisions').expect(200)).body.total).toBe(0);
+      expect((await get('/forums/threads/52')).text).toContain('old name');
+      await revoke(edits.id);
+    } finally {
+      await client.query('ROLLBACK TO SAVEPOINT profile_rule');
+    }
+  });
+
   test('unlinked and moved historical bodies stay hidden until the edit is restored', async () => {
     await client.query('SAVEPOINT rollover');
     try {

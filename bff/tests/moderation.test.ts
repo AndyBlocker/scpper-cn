@@ -1,4 +1,5 @@
 import express from 'express';
+import { publicAnnualData } from '../src/web/routes/annual-summary';
 import request from 'supertest';
 import type { Pool } from 'pg';
 import { moderationRouter } from '../src/web/routes/moderation';
@@ -83,4 +84,20 @@ test('cache epochs isolate previously cached responses and block direct page sub
     if (epoch === 1) await request(app).get('/pages/12/versions/3/source').expect(404, { error: 'not_found' });
   }
   expect(loader).toHaveBeenCalledTimes(3);
+});
+
+test('annual snapshots distinguish people, credits, and works with the same numeric ID', () => {
+  const report = { authors: ['old', 'normal'], top: [
+    { wid: 12, name: 'old', n: 3 }, { wid: 12, title: 'retained', authorDisplayName: 'old' },
+    { wikidotId: 12, displayName: 'old', userName: 'nickname', avatarUrl: '/avatar/12' },
+    { wikidotId: 24, displayName: 'normal' }
+  ] };
+  const raw = JSON.stringify(report);
+  expect(publicAnnualData(raw, new Set())).toBe(raw);
+  const data = JSON.parse(publicAnnualData(raw, new Set([12]), new Set(['new nickname'])));
+  expect(data.authors).toEqual(['[用户已隐藏]', 'normal']);
+  expect(data.top[0]).toEqual({ wid: null, name: '[用户已隐藏]', n: 3 });
+  expect(data.top[1]).toEqual({ wid: 12, title: 'retained', authorDisplayName: '[用户已隐藏]' });
+  expect(data.top[2]).toMatchObject({ wikidotId: null, userName: null, avatarUrl: null, displayName: '[用户已隐藏]' });
+  expect(data.top[3]).toEqual(report.top[3]);
 });

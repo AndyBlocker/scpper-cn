@@ -21,7 +21,7 @@ export function followsRouter(pool: Pool, _redis: RedisClientType | null) {
         `
           SELECT f.id, f."targetUserId", u."wikidotId", u."displayName"
           FROM "UserFollow" f
-          JOIN "User" u ON u.id = f."targetUserId"
+          JOIN "PublicUser" u ON u.id = f."targetUserId"
           WHERE f."followerId" = $1
           ORDER BY f."createdAt" DESC
         `,

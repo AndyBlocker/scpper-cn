@@ -1,0 +1,1 @@
+ALTER TYPE "ContentModerationType" ADD VALUE 'USER_PROFILE';

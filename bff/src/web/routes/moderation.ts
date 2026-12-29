@@ -36,7 +36,7 @@ export function moderationRouter(pool: Pool, userBackendBase: string) {
     try {
       const { state = 'active', type, targetId, offset = '0' } = req.query;
       if (typeof state !== 'string' || !['active', 'revoked', 'all'].includes(state)
-        || (type != null && (typeof type !== 'string' || !['PAGE', 'USER_REVISION', 'REVISION', 'FORUM_THREAD', 'FORUM_POST'].includes(type)))
+        || (type != null && (typeof type !== 'string' || !['PAGE', 'USER_REVISION', 'USER_PROFILE', 'REVISION', 'FORUM_THREAD', 'FORUM_POST'].includes(type)))
         || typeof offset !== 'string' || !/^\d{1,9}$/.test(offset)
         || (targetId != null && (typeof targetId !== 'string' || !validId(Number(targetId))))) {
         return res.status(400).json({ error: 'invalid_filter' });

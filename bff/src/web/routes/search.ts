@@ -365,7 +365,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           CASE WHEN $${authorMatchPlaceholder}::text = 'all' THEN (
             SELECT COUNT(DISTINCT u."wikidotId")
             FROM "Attribution" a
-            JOIN "User" u ON u.id = a."userId"
+            JOIN "PublicUser" u ON u.id = a."userId"
             WHERE a."pageVerId" = ${versionExpr}
               AND u."wikidotId" IS NOT NULL
               AND u."wikidotId" = ANY($${authorIdsPlaceholder}::int[])
@@ -382,7 +382,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           ELSE EXISTS (
             SELECT 1
             FROM "Attribution" a
-            JOIN "User" u ON u.id = a."userId"
+            JOIN "PublicUser" u ON u.id = a."userId"
             WHERE a."pageVerId" = ${versionExpr}
               AND u."wikidotId" IS NOT NULL
               AND u."wikidotId" = ANY($${authorIdsPlaceholder}::int[])
@@ -1677,14 +1677,14 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           us."overallRank" AS rank,
           COALESCE(us."totalRating", 0) AS "totalRating",
           COALESCE(us."pageCount", 0) AS "pageCount"
-        FROM "User" u
+        FROM "PublicUser" u
         LEFT JOIN "UserStats" us ON u.id = us."userId"
         WHERE u."wikidotId" IS NOT NULL
           AND (${userMatchSql})
         ORDER BY us."totalRating" DESC NULLS LAST
         LIMIT $2::int OFFSET $3::int
       `;
-      const totalCountSql = `SELECT COUNT(*) AS total FROM "User" u WHERE u."wikidotId" IS NOT NULL AND (${userMatchSql})`;
+      const totalCountSql = `SELECT COUNT(*) AS total FROM "PublicUser" u WHERE u."wikidotId" IS NOT NULL AND (${userMatchSql})`;
 
       if (userRegexMode) {
         const result = await withRegexTimeout(async (client) => {
@@ -1872,9 +1872,10 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           COALESCE(us."totalRating", 0) AS "totalRating",
           COALESCE(us."pageCount", 0) AS "pageCount",
           pgroonga_score(u.tableoid, u.ctid) AS score
+        -- PGroonga scoring requires the base table's system columns.
         FROM "User" u
         LEFT JOIN "UserStats" us ON u.id = us."userId"
-        WHERE u."wikidotId" IS NOT NULL
+        WHERE u."wikidotId" IS NOT NULL AND u.id NOT IN (SELECT id FROM "HiddenUserProfile")
           AND (
             u."displayName" &@~ pgroonga_query_escape($1)
             OR u.username &@~ pgroonga_query_escape($1)
@@ -1887,7 +1888,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
 
       const userCountSql = `
         SELECT COUNT(*) AS total
-        FROM "User" u
+        FROM "PublicUser" u
         WHERE u."wikidotId" IS NOT NULL
           AND (
             u."displayName" &@~ pgroonga_query_escape($1)

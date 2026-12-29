@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 
 export type ModerationTarget = {
-  type: 'PAGE' | 'USER_REVISION' | 'REVISION' | 'FORUM_POST';
+  type: 'PAGE' | 'USER_REVISION' | 'USER_PROFILE' | 'REVISION' | 'FORUM_POST';
   forumPostId?: number;
   pageWikidotId?: number;
   userWikidotId?: number;
@@ -20,7 +20,7 @@ export function parseTarget(input: unknown): ModerationTarget | null {
     return { type, forumPostId };
   }
   if (forumPostId != null) return null;
-  if (type === 'USER_REVISION' && validId(userWikidotId) && pageWikidotId == null && revisionWikidotId == null) {
+  if ((type === 'USER_REVISION' || type === 'USER_PROFILE') && validId(userWikidotId) && pageWikidotId == null && revisionWikidotId == null) {
     return { type, userWikidotId };
   }
   if (userWikidotId != null || !validId(pageWikidotId)) return null;
@@ -46,6 +46,17 @@ export async function inspectTarget(pool: Pool, target: ModerationTarget) {
       FROM "ForumPost" p JOIN "ForumThread" t ON t.id = p."threadId"
       WHERE p.id = $1
     `, [target.forumPostId]);
+    return rows[0] ?? null;
+  }
+  if (type === 'USER_PROFILE') {
+    const { rows } = await pool.query(`
+      SELECT COALESCE(u."displayName", u.username) AS label,
+        (SELECT COUNT(DISTINCT pv."pageId")::int FROM "Attribution" a
+          JOIN "PageVersion" pv ON pv.id = a."pageVerId" WHERE a."userId" = u.id) AS pages,
+        (SELECT COUNT(*)::int FROM "ForumThread" t WHERE t."createdByWikidotId" = u."wikidotId" AND NOT t."isDeleted") AS threads,
+        (SELECT COUNT(*)::int FROM "ForumPost" p WHERE p."createdByWikidotId" = u."wikidotId" AND NOT p."isDeleted") AS posts
+      FROM "User" u WHERE u."wikidotId" = $1
+    `, [userWikidotId]);
     return rows[0] ?? null;
   }
   const result = type === 'USER_REVISION'

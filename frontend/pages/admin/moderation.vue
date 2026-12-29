@@ -60,8 +60,8 @@
             <input v-model.trim="input" class="ad-input" placeholder="回复 ID、本站楼层链接或 Wikidot 原帖链接">
             <small>可在讨论串点击楼层号复制链接。直接输入数字时请填回复 ID，不能填楼层号。</small>
           </label>
-          <label v-else class="ad-field">{{ type === 'USER_REVISION' ? 'Wikidot 用户 ID 或用户链接' : 'Wikidot 页面 ID 或页面链接' }}
-            <input v-model.trim="input" class="ad-input" :placeholder="type === 'USER_REVISION' ? '用户 ID 或 /user/…' : '页面 ID 或 /page/…'">
+          <label v-else class="ad-field">{{ isUserRule ? 'Wikidot 用户 ID 或用户链接' : 'Wikidot 页面 ID 或页面链接' }}
+            <input v-model.trim="input" class="ad-input" :placeholder="isUserRule ? '用户 ID 或 /user/…' : '页面 ID 或 /page/…'">
           </label>
           <label v-if="type === 'REVISION'" class="ad-field">Wikidot 修订 ID<input v-model.trim="revision" class="ad-input" inputmode="numeric"></label>
           <div v-if="postPreview" class="ad-msg ad-stack tight" role="status">
@@ -74,8 +74,14 @@
           </div>
           <div v-else-if="preview" class="ad-msg" role="status">
             <strong>{{ preview.label || '未命名' }} · #{{ id }}</strong>
-            <p>匹配 {{ preview.pages }} 个页面、{{ preview.revisions }} 条修订，已按页面和修订 ID 去重，含已隐藏记录。</p>
-            <p>{{ type === 'PAGE' ? '详情与历史链接将返回 404。' : '当前正文保持公开。如正文也需隐藏，请设置整页规则。' }}</p>
+            <template v-if="type === 'USER_PROFILE'">
+              <p>涉及 {{ preview.pages }} 个署名页面、{{ preview.threads }} 个讨论串和 {{ preview.posts }} 条帖子。</p>
+              <p>个人页将返回 404，搜索和排行榜不再列出此人。作品和讨论保留，署名显示为「[用户已隐藏]」。手动引用和其他规则不受影响。</p>
+            </template>
+            <template v-else>
+              <p>匹配 {{ preview.pages }} 个页面、{{ preview.revisions }} 条修订，已按页面和修订 ID 去重，含已隐藏记录。</p>
+              <p>{{ type === 'PAGE' ? '详情与历史链接将返回 404。' : '当前正文保持公开。如正文也需隐藏，请设置整页规则。' }}</p>
+            </template>
           </div>
         </template>
         <template v-else>
@@ -129,10 +135,11 @@ const route = useRoute()
 const { api, load, save, busy, loading, error, notice } = useAdmin()
 const base = '/admin/moderation'
 const states = { active: '生效中', revoked: '已解除', all: '全部' }
-const labels = { PAGE: '整个页面', USER_REVISION: '用户的全部修订', REVISION: '单条修订', FORUM_THREAD: '讨论串', FORUM_POST: '单条回复' }
+const labels = { PAGE: '整个页面', USER_REVISION: '用户的全部修订', USER_PROFILE: '用户资料与昵称', REVISION: '单条修订', FORUM_THREAD: '讨论串', FORUM_POST: '单条回复' }
 const choices = [
   { type: 'FORUM_POST', hint: '仅屏蔽这条回复的作者、标题和正文，保留原楼层与跟帖。' },
   { type: 'PAGE', hint: '隐藏页面、历史版本、源码和关联讨论。' },
+  { type: 'USER_PROFILE', hint: '隐藏个人页和公开昵称，保留作品、投票、讨论与修订。' },
   { type: 'USER_REVISION', hint: '隐藏过去和今后的编辑，保留用户资料、投票及署名。' },
   { type: 'REVISION', hint: '仅隐藏该页面指定修订的所有快照和关联修订源码。' }
 ] as const
@@ -149,10 +156,11 @@ const items = ref<Rule[]>([])
 const dialog = ref<'rule' | 'forum' | 'revoke'>()
 const target = ref<Rule>()
 const type = ref<typeof choices[number]['type']>('PAGE')
+const isUserRule = computed(() => type.value === 'USER_PROFILE' || type.value === 'USER_REVISION')
 const input = ref('')
 const revision = ref('')
 const reason = ref('')
-const preview = ref<{ label: string; pages: number; revisions: number }>()
+const preview = ref<{ label: string; pages: number; revisions?: number; threads?: number; posts?: number }>()
 type PostPreview = {
   postId: number; threadId: number; label: string; author?: string; createdAt?: string
   title?: string; excerpt?: string; replies: number; hidden: boolean; threadHidden: boolean
@@ -167,11 +175,12 @@ const eligible = computed(() => forum.value?.items.filter(x => !x.hidden && !x.i
 const allEligible = computed(() => eligible.value.length === selected.value.length && eligible.value.every(id => selected.value.includes(id)))
 const posts = computed(() => forum.value?.items.reduce((n,x) => n + (selected.value.includes(x.id) ? x.posts : 0),0) || 0)
 const id = computed(() => {
-  const path = dialog.value === 'forum' ? (byAuthor.value ? 'user' : 'forums/t') : type.value === 'USER_REVISION' ? 'user' : 'page'
+  const path = dialog.value === 'forum' ? (byAuthor.value ? 'user' : 'forums/t') : isUserRule.value ? 'user' : 'page'
   const match = input.value.match(/^(?:https?:\/\/scpper\.mer\.run)?\/(page|user|forums\/t)\/(\d+)\/?(?:[?#].*)?$/i)
   return adminId(match?.[1] === path ? match[2] : input.value)
 })
 function describe(r: Rule) {
+  if (r.type === 'USER_PROFILE') return '用户 #' + r.userWikidotId + ' 的资料与昵称'
   if (r.type === 'USER_REVISION') return '用户 #' + r.userWikidotId + ' 的全部修订'
   if (r.type === 'FORUM_POST') return '讨论串回复 #' + r.forumPostId
   if (r.type === 'FORUM_THREAD') return '讨论串 #' + r.forumThreadId
@@ -248,7 +257,7 @@ function submit() {
       } else {
         const rev = adminId(revision.value)
         if (type.value === 'REVISION' && !rev) { error.value = '请输入修订 ID。'; return }
-        const body = type.value === 'USER_REVISION' ? { type: type.value, userWikidotId: id.value } :
+        const body = isUserRule.value ? { type: type.value, userWikidotId: id.value } :
           { type: type.value, pageWikidotId: id.value, revisionWikidotId: type.value === 'REVISION' ? rev : undefined }
         if (!preview.value) {
           preview.value = await api<NonNullable<typeof preview.value>>(base + '/preview', { method: 'POST', body })

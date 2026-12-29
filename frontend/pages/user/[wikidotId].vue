@@ -37,7 +37,7 @@
         :sort-field="sortField"
         :sort-order="sortOrder"
         :works-pending="worksPending"
-        :works="works as any[] | null"
+        :works="(works as any[] | null)"
         :displayed-works="displayedWorks"
         :current-tab-label="currentTabLabel"
         :current-page="currentPage"
@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { getErrorStatus } from '~/utils/httpError'
 import { computed, ref, watch, watchEffect } from 'vue'
 import { useAsyncData, useHead, useNuxtApp, useRoute, useState } from '#imports'
 
@@ -194,6 +195,10 @@ const { data: user, pending: userPending, error: userError } = await useAsyncDat
   () => $bff(`/users/by-wikidot-id`, { params: { wikidotId: wikidotId.value } }),
   { watch: [() => route.params.wikidotId] }
 );
+
+if (getErrorStatus(userError.value) === 404) {
+  throw createError({ statusCode: 404, statusMessage: 'User not found', fatal: true })
+}
 
 // 动态页面标题：使用用户显示名
 const userPageTitle = computed(() => {

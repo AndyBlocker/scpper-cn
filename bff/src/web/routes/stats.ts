@@ -678,6 +678,7 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 				SELECT "statType", name, "entityId", "entityType", score, period, metadata, "calculatedAt"
 				FROM "TrendingStats"
 				WHERE ("entityType" IS DISTINCT FROM 'page' OR "entityId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ("entityType" IS DISTINCT FROM 'user' OR "entityId" NOT IN (SELECT id FROM "HiddenUserProfile"))
 				  AND ($1::text IS NULL OR "statType" = $1::text)
 				  AND ($2::text IS NULL OR period = $2::text)
 				ORDER BY score DESC
@@ -716,7 +717,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, category, type, title, description, value, metadata, "pageId", "userId", "dateContext" AS date, "tagContext" AS tag, rank, "calculatedAt", "isActive"
 				FROM "InterestingFacts"
-				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				WHERE ("userId" IS NULL OR "userId" NOT IN (SELECT id FROM "HiddenUserProfile"))
+				  AND ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
 				  AND ($1::text IS NULL OR category = $1::text)
 				  AND ($2::text IS NULL OR type = $2::text)
 				  AND ($3::int IS NULL OR "pageId" = $3::int)
@@ -762,7 +764,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, tag, "recordType", "pageId", "userId", value, metadata, "calculatedAt"
 				FROM "TagRecords"
-				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				WHERE ("userId" IS NULL OR "userId" NOT IN (SELECT id FROM "HiddenUserProfile"))
+				  AND ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
 				  AND ($1::text IS NULL OR tag = $1::text)
 				  AND ($2::text IS NULL OR "recordType" = $2::text)
 				  AND ($3::int IS NULL OR "pageId" = $3::int)
@@ -828,7 +831,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const listSql = `
 				SELECT id, "recordType", "userId", "userDisplayName", value, context, "achievedAt", "calculatedAt"
 				FROM "UserActivityRecords"
-				WHERE ($1::text IS NULL OR "recordType" = $1::text)
+				WHERE "userId" NOT IN (SELECT id FROM "HiddenUserProfile")
+				  AND ($1::text IS NULL OR "recordType" = $1::text)
 				  AND ($2::int IS NULL OR "userId" = $2::int)
 				ORDER BY COALESCE("achievedAt", "calculatedAt") DESC
 				LIMIT $3::int OFFSET $4::int
@@ -836,7 +840,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const countSql = `
 				SELECT COUNT(*)::int AS total
 				FROM "UserActivityRecords"
-				WHERE ($1::text IS NULL OR "recordType" = $1::text)
+				WHERE "userId" NOT IN (SELECT id FROM "HiddenUserProfile")
+				  AND ($1::text IS NULL OR "recordType" = $1::text)
 				  AND ($2::int IS NULL OR "userId" = $2::int)
 			`;
 			const [listRes, countRes] = await Promise.all([

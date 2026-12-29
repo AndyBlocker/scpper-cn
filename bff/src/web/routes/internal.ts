@@ -72,13 +72,14 @@ export function internalRouter(primary?: Pool) {
     return date.toISOString();
   };
 
-  async function findUserByWikidotId(wikidotId: number): Promise<WikidotUserRow | null> {
+  async function findUserByWikidotId(wikidotId: number, publicOnly = false): Promise<WikidotUserRow | null> {
     const { rows } = await readPool.query<WikidotUserRow>(
       `SELECT "wikidotId", "displayName", username
          FROM "User"
         WHERE "wikidotId" = $1
+          AND (NOT $2::boolean OR id NOT IN (SELECT id FROM "HiddenUserProfile"))
         LIMIT 1`,
-      [wikidotId]
+      [wikidotId, publicOnly]
     );
     return rows[0] ?? null;
   }
@@ -169,7 +170,7 @@ export function internalRouter(primary?: Pool) {
 
       const numeric = Number.parseInt(query, 10);
       if (/^\d+$/.test(query) && Number.isFinite(numeric) && numeric > 0) {
-        const row = await findUserByWikidotId(numeric);
+        const row = await findUserByWikidotId(numeric, true);
         if (!row) return res.json({ ok: true, users: [] });
         return res.json({
           ok: true,
@@ -192,7 +193,7 @@ export function internalRouter(primary?: Pool) {
 
       const { rows } = await readPool.query<WikidotUserRow>(
         `SELECT "wikidotId", "displayName", username
-           FROM "User"
+           FROM "PublicUser"
           WHERE "wikidotId" IS NOT NULL
             AND "wikidotId" > 0
             AND (
@@ -254,7 +255,7 @@ export function internalRouter(primary?: Pool) {
       const { rows } = await readPool.query<AuthorPageRow>(
         `WITH matched_users AS (
            SELECT DISTINCT u.id
-           FROM "User" u
+           FROM "PublicUser" u
            WHERE u."wikidotId" IS NOT NULL
              AND u."wikidotId" > 0
              AND (

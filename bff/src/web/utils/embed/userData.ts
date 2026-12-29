@@ -67,7 +67,7 @@ export async function loadUserBasicByWikidotId(
 ): Promise<UserBasic | null> {
   const { rows } = await pool.query(
     `SELECT id, "wikidotId", "displayName", "firstActivityAt", "lastActivityAt"
-     FROM "User"
+     FROM "PublicUser"
      WHERE "wikidotId" = $1`,
     [wikidotId]
   );
@@ -104,7 +104,7 @@ export async function loadUserCardStats(
        us."wanderersRank", COALESCE(us."wanderersRating", 0)::float AS "wanderersRating", COALESCE(us."wanderersPageCount", 0)::int AS "wanderersPageCount",
        us."artRank", COALESCE(us."artRating", 0)::float AS "artRating", COALESCE(us."artPageCount", 0)::int AS "artPageCount"
      FROM "UserStats" us
-     JOIN "User" u ON us."userId" = u.id
+     JOIN "PublicUser" u ON us."userId" = u.id
      WHERE u."wikidotId" = $1`,
     [wikidotId]
   );
@@ -165,7 +165,7 @@ export async function loadUserVotingSeries(
 ): Promise<VotingSeries | null> {
   const { rows } = await pool.query(
     `SELECT "attributionVotingTimeSeriesCache" AS cache
-     FROM "User"
+     FROM "PublicUser"
      WHERE "wikidotId" = $1`,
     [wikidotId]
   );

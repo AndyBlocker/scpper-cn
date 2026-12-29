@@ -36,7 +36,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             COUNT(fp.id)::int AS rating
           FROM "PublicForumPost" fp
           JOIN "PublicForumThread" ft ON ft.id = fp."threadId"
-          JOIN "User" u ON u."wikidotId" = fp."createdByWikidotId"
+          JOIN "PublicUser" u ON u."wikidotId" = fp."createdByWikidotId"
           WHERE fp."isDeleted" = false
             AND ft."isDeleted" = false
             AND fp."createdByWikidotId" IS NOT NULL
@@ -132,7 +132,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             ? 'COALESCE(us."overallRating", 0)::float'
             : `CASE WHEN COALESCE(us."${countField}", 0) > 0 THEN (COALESCE(us."${fields.rating}", 0))::float / NULLIF(us."${countField}", 0)::float ELSE 0::float END`
           } AS "catMean"
-        FROM "User" u
+        FROM "PublicUser" u
         JOIN "UserStats" us ON us."userId" = u.id
         WHERE us."${fields.rank}" IS NOT NULL
         ORDER BY ${orderExpr} ${dir}, us."${fields.rank}" ASC
@@ -141,6 +141,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
       const countSql = `
         SELECT COUNT(*)::int AS total
         FROM "UserStats" us
+        JOIN "PublicUser" u ON u.id = us."userId"
         WHERE us."${fields.rank}" IS NOT NULL
       `;
       const [{ rows: list }, { rows: countRows }] = await Promise.all([
@@ -505,7 +506,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             COALESCE(us."artRating", 0)::float AS "artRating",
             us."ratingUpdatedAt"
           FROM "UserStats" us
-          JOIN "User" u ON us."userId" = u.id
+          JOIN "PublicUser" u ON us."userId" = u.id
           WHERE u."wikidotId" = $1
         `;
         const { rows } = await readPool.query(sql, [wikidotIdInt]);
@@ -697,7 +698,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             LIMIT 1
           ) live_pv ON TRUE
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = effective_pv.id
-          JOIN "User" u ON a."userId" = u.id
+          JOIN "PublicUser" u ON a."userId" = u.id
           LEFT JOIN LATERAL (
             SELECT pv2."isDeleted" AS "isDeleted", pv2."validFrom" AS "deletedAt"
             FROM "PublicPageVersion" pv2
@@ -763,7 +764,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               effective_pv."validTo" AS "validTo",
               COALESCE(p."isDeleted", latest."isDeleted", effective_pv."isDeleted", false) AS is_deleted
             FROM "Attribution" a
-            JOIN "User" u ON a."userId" = u.id
+            JOIN "PublicUser" u ON a."userId" = u.id
             JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
             JOIN "PublicPage" p ON p.id = pv."pageId"
             LEFT JOIN LATERAL (
@@ -876,7 +877,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
         // Select latest vote per (user, page)
         const sql = `
           WITH target_user AS (
-            SELECT id FROM "User" WHERE "wikidotId" = $1
+            SELECT id FROM "PublicUser" WHERE "wikidotId" = $1
           ),
           user_votes AS (
             SELECT v.id, v."pageVersionId", v.timestamp, v.direction, v."userId"
@@ -925,7 +926,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
 
         const countSql = `
           WITH target_user AS (
-            SELECT id FROM "User" WHERE "wikidotId" = $1
+            SELECT id FROM "PublicUser" WHERE "wikidotId" = $1
           ),
           user_pages AS (
             SELECT DISTINCT pv."pageId"
@@ -997,7 +998,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           FROM "PublicRevision" r
           JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
           JOIN "PublicPage" p ON pv."pageId" = p.id
-          JOIN "User" u ON r."userId" = u.id
+          JOIN "PublicUser" u ON r."userId" = u.id
           WHERE u."wikidotId" = $1
             AND pv."validTo" IS NULL AND pv."isDeleted" = false
           ORDER BY r.timestamp DESC
@@ -1007,7 +1008,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           SELECT COUNT(*)::int AS total
           FROM "PublicRevision" r
           JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
-          JOIN "User" u ON r."userId" = u.id
+          JOIN "PublicUser" u ON r."userId" = u.id
           WHERE u."wikidotId" = $1
             AND pv."validTo" IS NULL
             AND pv."isDeleted" = false
@@ -1048,7 +1049,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           COALESCE(us."pageCount", 0)::int AS "pageCount",
           COALESCE(us."totalRating", 0)::int AS "totalRating",
           COALESCE(EXTRACT(EPOCH FROM us."ratingUpdatedAt"), 0)::bigint AS "ratingUpdatedAtEpoch"
-        FROM "User" u
+        FROM "PublicUser" u
         LEFT JOIN "UserStats" us ON us."userId" = u.id
         WHERE u."wikidotId" = $1
       `;
@@ -1071,7 +1072,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
         const sql = `
 WITH base_user AS (
   SELECT id, "attributionVotingTimeSeriesCache" AS cache
-  FROM "User"
+  FROM "PublicUser"
   WHERE "wikidotId" = $1
 ),
 series_source AS (
@@ -1268,8 +1269,8 @@ ORDER BY period;
               uvi."downvoteCount" AS dv,
               JSON_BUILD_ARRAY(uvi."upvoteCount", uvi."downvoteCount") AS pair
             FROM "UserVoteInteraction" uvi
-            JOIN "User" uMe ON uMe."wikidotId" = $1
-            JOIN "User" uFromSrc ON uFromSrc.id = uvi."fromUserId"
+            JOIN "PublicUser" uMe ON uMe."wikidotId" = $1
+            JOIN "PublicUser" uFromSrc ON uFromSrc.id = uvi."fromUserId"
             WHERE uvi."toUserId" = uMe.id
             ORDER BY ${orderClause}
             LIMIT $2::int OFFSET $3::int
@@ -1288,8 +1289,8 @@ ORDER BY period;
               uvi."downvoteCount" AS dv,
               JSON_BUILD_ARRAY(uvi."upvoteCount", uvi."downvoteCount") AS pair
             FROM "UserVoteInteraction" uvi
-            JOIN "User" uMe ON uMe."wikidotId" = $1
-            JOIN "User" uTo ON uTo.id = uvi."toUserId"
+            JOIN "PublicUser" uMe ON uMe."wikidotId" = $1
+            JOIN "PublicUser" uTo ON uTo.id = uvi."toUserId"
             WHERE uvi."fromUserId" = uMe.id
             ORDER BY ${orderClause}
             LIMIT $2::int OFFSET $3::int
@@ -1337,7 +1338,7 @@ ORDER BY period;
             utp."downvoteCount" AS dv,
             JSON_BUILD_ARRAY(utp."upvoteCount", utp."downvoteCount") AS pair
           FROM "UserTagPreference" utp
-          JOIN "User" u ON u.id = utp."userId"
+          JOIN "PublicUser" u ON u.id = utp."userId"
           WHERE u."wikidotId" = $1
           ORDER BY ${orderClause}
           LIMIT $2::int OFFSET $3::int

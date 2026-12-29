@@ -73,7 +73,7 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
   // allow-list, so public and anonymous routes remain unchanged.
   router.use(requireExpectedUser);
   router.use(['/pages', '/users', '/search', '/stats', '/analytics', '/quotes', '/tags', '/alerts',
-    '/aggregate', '/forums', '/references', '/embed', '/collections', PAGE_IMAGE_ROUTE_PREFIX],
+    '/aggregate', '/forums', '/references', '/embed', '/collections', '/annual-summary', '/avatar', PAGE_IMAGE_ROUTE_PREFIX],
     contentVisibility(pool));
   router.use('/pages/random', expensiveLimiter);
   router.use('/pages', pagesRouter(pool, redis));

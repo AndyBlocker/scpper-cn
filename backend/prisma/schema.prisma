@@ -1249,6 +1249,7 @@ enum ContentModerationType {
   REVISION
   FORUM_THREAD
   FORUM_POST
+  USER_PROFILE
 }
 
 // Stable Wikidot identifiers survive replacement of per-version snapshots.
