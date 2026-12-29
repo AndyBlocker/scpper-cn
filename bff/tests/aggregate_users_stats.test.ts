@@ -22,7 +22,7 @@ jest.mock('pg', () => {
 		}
 		if (
 			(sql.includes('FROM "UserStats"') && sql.includes('overallRank') && sql.includes('ORDER BY us."overallRank"')) ||
-			(sql.includes('FROM "User" u') && sql.includes('JOIN "UserStats" us') && sql.includes('ORDER BY'))
+			(sql.includes('FROM "PublicUser" u') && sql.includes('JOIN "UserStats" us') && sql.includes('ORDER BY'))
 		) {
 			return [
 				{ id: 1, displayName: 'Alice', rank: 1, overallRating: '123.45' },

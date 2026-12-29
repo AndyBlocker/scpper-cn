@@ -651,7 +651,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
             ) AS has_non_submitter
           FROM attribution_ver r
           LEFT JOIN "Attribution" a ON a."pageVerId" = r."attributionVersionId"
-          LEFT JOIN "User" u ON u.id = a."userId"
+          LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
         ),
         filtered AS (
           SELECT *
@@ -1190,7 +1190,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
                 FROM "Attribution" a
                 WHERE a."pageVerId" = pv.id
               ) a
-              LEFT JOIN "User" u ON u.id = a."userId"
+              LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
               WHERE NOT (a.has_non_submitter AND a.type = 'SUBMITTER')
               ORDER BY COALESCE(u.id::text, a."anonKey"), a.type ASC, a."order" ASC
             ) j
@@ -1301,7 +1301,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
             sv."revisionNumber" AS "revisionNumber",
             COALESCE(sv."hasSource", false) AS "hasSource"${withSource ? ', sv.source' : ''}
           FROM "PublicRevision" r
-          LEFT JOIN "User" u ON u.id = r."userId"
+          LEFT JOIN "PublicAuthor" u ON u.id = r."userId"
           LEFT JOIN LATERAL (
             SELECT 
               s."revisionNumber",
@@ -1335,7 +1335,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           COALESCE(sv."hasSource", false) AS "hasSource"${withSource ? ', sv.source' : ''}
         FROM "PublicRevision" r
         JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
-        LEFT JOIN "User" u ON u.id = r."userId"
+        LEFT JOIN "PublicAuthor" u ON u.id = r."userId"
         LEFT JOIN LATERAL (
           SELECT 
             s."revisionNumber",
@@ -1426,7 +1426,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           a."order",
           a.date
         FROM filtered a
-        LEFT JOIN "User" u ON u.id = a."userId"
+        LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
         ORDER BY COALESCE(u.id::text, a."anonKey"), a.type ASC, a."order" ASC
       `;
       const { rows } = await readPool.query(sql, [attributionVersionId]);
@@ -1480,7 +1480,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
               FROM "Attribution" a
               WHERE a."pageVerId" = pv.id
             ) a
-            LEFT JOIN "User" u ON u.id = a."userId"
+            LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
             WHERE NOT (a.has_non_submitter AND a.type = 'SUBMITTER')
             ORDER BY COALESCE(u.id::text, a."anonKey"), a.type ASC, a."order" ASC
           ) s
@@ -1532,7 +1532,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           a."order",
           a.date
         FROM filtered a
-        LEFT JOIN "User" u ON u.id = a."userId"
+        LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
         ORDER BY COALESCE(u.id::text, a."anonKey"), a.type ASC, a."order" ASC
       `;
       const { rows } = await readPool.query(sql, [versionId]);
@@ -1576,7 +1576,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
         )
         SELECT d."userId", d.direction, d.latest_ts AS timestamp, u."displayName" AS "userDisplayName", u."wikidotId" AS "userWikidotId"
         FROM dedup d
-        JOIN "User" u ON u.id = d."userId"
+        JOIN "PublicAuthor" u ON u.id = d."userId"
         ORDER BY d.latest_ts DESC
         LIMIT $2::int OFFSET $3::int
       `;
@@ -1933,7 +1933,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
                   'wikidotId', u."wikidotId"
                 ) AS j
               FROM "Attribution" a
-              LEFT JOIN "User" u ON u.id = a."userId"
+              LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
               WHERE a."pageVerId" = pv.id
                 AND NOT (
                   a.type = 'SUBMITTER'

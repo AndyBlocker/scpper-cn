@@ -250,7 +250,7 @@ export async function requireExpectedUser(
  */
 export async function findUserByWikidotId(pool: Pool, wikidotId: number): Promise<number | null> {
   if (!Number.isFinite(wikidotId) || wikidotId <= 0) return null;
-  const found = await pool.query<{ id: number }>('SELECT id FROM "User" WHERE "wikidotId" = $1 LIMIT 1', [wikidotId]);
+  const found = await pool.query<{ id: number }>('SELECT id FROM "PublicUser" WHERE "wikidotId" = $1 LIMIT 1', [wikidotId]);
   return found.rows[0]?.id ?? null;
 }
 

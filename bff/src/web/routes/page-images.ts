@@ -81,7 +81,7 @@ export function pageImagesRouter(pool: Pool) {
               FROM "Attribution" a
               WHERE a."pageVerId" = pv.id
             ) a
-            LEFT JOIN "User" u ON u.id = a."userId"
+            LEFT JOIN "PublicAuthor" u ON u.id = a."userId"
             WHERE NOT (a.has_non_submitter AND a.type = 'SUBMITTER')
             ORDER BY COALESCE(u.id::text, a."anonKey"), a.type ASC, a."order" ASC
           ) j

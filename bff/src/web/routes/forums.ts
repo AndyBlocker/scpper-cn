@@ -186,7 +186,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
             FROM "PublicForumThread" t
             LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
             LEFT JOIN "PublicPage" p ON p.id = t."pageId"
-            LEFT JOIN "User" u ON u."wikidotId" = t."createdByWikidotId"
+            LEFT JOIN "PublicUser" u ON u."wikidotId" = t."createdByWikidotId"
             WHERE t.id = $1 AND t."isDeleted" = false
           `, [threadId]),
           // Keep the original floor, paging and reply tree even for a moderated
@@ -214,7 +214,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
             FROM page pg
             LEFT JOIN "PublicForumPost" fp ON fp.id = pg.id
             LEFT JOIN "PublicForumPost" parent ON parent.id = fp."parentId" AND parent."threadId" = pg."threadId"
-            LEFT JOIN "User" u ON u."wikidotId" = fp."createdByWikidotId"
+            LEFT JOIN "PublicUser" u ON u."wikidotId" = fp."createdByWikidotId"
             ORDER BY pg."createdAt" ${order} NULLS LAST, pg.id ${order}
           `, [threadId, limit, offset]),
           readPool.query(`
@@ -334,7 +334,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                  (MAX(u.id) IS NOT NULL) AS "authorExists",
                  COALESCE(MAX(u."displayName"), p."createdByName") AS "displayName"
           FROM "PublicForumPost" p
-          LEFT JOIN "User" u ON u."wikidotId" = p."createdByWikidotId"
+          LEFT JOIN "PublicUser" u ON u."wikidotId" = p."createdByWikidotId"
           WHERE p."isDeleted" = false AND p."createdByName" IS NOT NULL
           GROUP BY p."createdByName", p."createdByWikidotId"
           ORDER BY "postCount" DESC, p."createdByWikidotId" DESC NULLS LAST, p."createdByName"
