@@ -867,7 +867,8 @@ export class PageMetricMonitorJob {
           relevant = Math.max(0, relevant - attributionCount);
         }
 
-        if (watch.lastObserved === null || (config.revisionPolicyVersion ?? '') !== policyVersion) {
+        const previousPolicy = typeof config.revisionPolicyVersion === 'string' ? config.revisionPolicyVersion : '';
+        if (watch.lastObserved === null || previousPolicy !== policyVersion) {
           updates.push({ watch, value: relevant, config: { ...config, revisionPolicyVersion: policyVersion } });
           continue;
         }

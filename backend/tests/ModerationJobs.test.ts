@@ -47,6 +47,8 @@ test('moderation cancels queued deliveries and cannot synthesize new edits', { s
         VALUES ('USER_REVISION',94001,'test','jobs-fixture')`;
       await restore();
       await scan();
+      // A non-string default from a preview build also represents no active rules.
+      await tx.pageMetricWatch.update({ where: { id: watch.id }, data: { config: { revisionPolicyVersion: 0 } } });
       await tx.$executeRaw`INSERT INTO "Revision" (id,"pageVersionId","userId","wikidotId",timestamp,type)
         VALUES (86,82,94,86001,now(),'SOURCE_CHANGED')`;
       assert.equal((await scan()).lastObserved, 2);
