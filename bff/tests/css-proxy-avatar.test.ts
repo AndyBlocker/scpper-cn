@@ -42,7 +42,7 @@ describe('css-proxy avatars', () => {
       res.end(PNG);
     });
     process.env.AVATAR_AGENT_BASE_URL = await listen(avatarServer);
-    bffServer = createServer(express().use(cssProxyRouter()));
+    bffServer = createServer(express().use(cssProxyRouter({ query: async () => ({ rows: [] }) })));
     bffOrigin = await listen(bffServer);
     // Nitro sendProxy 同样使用 fetch 默认跟随重定向；模拟其 /api 前缀剥离。
     gatewayServer = createServer(async (req, res) => {
@@ -169,7 +169,7 @@ describe('css-proxy avatars', () => {
     await close(unavailable);
     const activeBase = process.env.AVATAR_AGENT_BASE_URL;
     process.env.AVATAR_AGENT_BASE_URL = origin;
-    const app = express().use(cssProxyRouter());
+    const app = express().use(cssProxyRouter({ query: async () => ({ rows: [] }) }));
     process.env.AVATAR_AGENT_BASE_URL = activeBase;
     const res = await request(app).get('/css-proxy').query({ url: AVATAR_URL }).expect(502);
     expect(res.body).toEqual({ error: 'avatar_proxy_unavailable' });

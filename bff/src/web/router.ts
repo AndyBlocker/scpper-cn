@@ -75,6 +75,8 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
   router.use(['/pages', '/users', '/search', '/stats', '/analytics', '/quotes', '/tags', '/alerts',
     '/aggregate', '/forums', '/references', '/embed', '/collections', '/annual-summary', '/avatar', PAGE_IMAGE_ROUTE_PREFIX],
     contentVisibility(pool));
+  // Keep one proxy, after the profile guard. Express removes the mount path.
+  router.use('/avatar', createProxyMiddleware({ target: `${avatarAgentBase}/avatar`, changeOrigin: false, xfwd: true }));
   router.use('/pages/random', expensiveLimiter);
   router.use('/pages', pagesRouter(pool, redis));
   router.use('/users', usersRouter(pool, redis));
@@ -96,7 +98,7 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
   router.use('/text-analysis', textAnalysisRouter());
   router.use('/forums', forumsRouter(pool, redis));
   router.use('/pages', pagePreviewRouter(pool));
-  router.use(cssProxyRouter());
+  router.use(cssProxyRouter(pool));
   router.use('/annual-summary', annualSummaryRouter());
   router.use('/embed', embedRouter(pool, redis));
   router.use(
@@ -107,8 +109,6 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
   router.use('/internal', guardInternalRoutes, internalRouter(pool));
   router.use('/', htmlSnippetsRouter);
   router.use(PAGE_IMAGE_ROUTE_PREFIX, pageImagesRouter(pool));
-  // Proxy avatar endpoints to avatar-agent service
-  router.use('/avatar', createProxyMiddleware({ target: avatarAgentBase, changeOrigin: false, xfwd: true }));
   const userBackendBase = process.env.USER_BACKEND_BASE_URL || 'http://127.0.0.1:4455';
   router.use('/admin/moderation', moderationRouter(pool, userBackendBase));
   if (userBackendBase !== 'disable') {

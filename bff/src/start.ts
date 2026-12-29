@@ -7,7 +7,6 @@ import rateLimit from 'express-rate-limit';
 import { createClient } from 'redis';
 import { buildRouter } from './web/router.js';
 import { pixelRateLimiter } from './web/routes/tracking.js';
-import { createProxyMiddleware } from 'http-proxy-middleware';
 import { initPools } from './web/utils/dbPool.js';
 import { hasInternalKey } from './web/utils/internal-key.js';
 
@@ -75,15 +74,6 @@ export async function createServer() {
   });
   app.use(globalLimiter);
   app.use('/tracking/pixel', pixelRateLimiter());
-
-  // Proxy avatar to avatar-agent early to avoid interference
-  // Important: include '/avatar' in target so that Express mount path truncation is compensated.
-  const avatarAgentBase = (process.env.AVATAR_AGENT_BASE_URL || 'http://127.0.0.1:3200').replace(/\/$/, '');
-  app.use('/avatar', createProxyMiddleware({
-    target: `${avatarAgentBase}/avatar`,
-    changeOrigin: false,
-    xfwd: true
-  }));
 
   const allowDblessTestMode = process.env.NODE_ENV === 'test' && !process.env.DATABASE_URL;
   if (allowDblessTestMode) {

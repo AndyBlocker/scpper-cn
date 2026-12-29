@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Pool } from 'pg';
 import type { Request, Response as ExpressResponse } from 'express';
 import { createHash, randomUUID } from 'crypto';
 import fs from 'node:fs';
@@ -508,7 +509,7 @@ function revalidateInBackground(url: string, proxyPath: string): void {
   void fetchAndStore(url, proxyPath).finally(() => revalidating.delete(url));
 }
 
-export function cssProxyRouter() {
+export function cssProxyRouter(pool: Pick<Pool, 'query'>) {
   const router = Router();
   const avatarAgentBase = (process.env.AVATAR_AGENT_BASE_URL || 'http://127.0.0.1:3200').replace(/\/$/, '');
   const avatarUserIds = new WeakMap<Request, string>();
@@ -571,6 +572,23 @@ export function cssProxyRouter() {
 
     // 不再为预览中的每个头像单独回源 Wikidot；旧缓存 HTML 无需重写即可生效。
     // 样式表请求保持 CSS 处理，避免把 @import 等请求误重定向到图片。
+    // Old preview documents use the asset proxy for Wikidot avatars. Check
+    // every supplied ID before either the image proxy or the CSS disk cache,
+    // even when duplicate parameters make the normal avatar parser decline.
+    const asset = new URL(url);
+    if (asset.pathname === '/avatar.php' && /(^|\.)wikidot\.com$/i.test(asset.hostname)) {
+      const params = new URLSearchParams(asset.search.replace(/&amp;/g, '&'));
+      const ids = params.getAll('userid').map(Number)
+        .filter(id => Number.isInteger(id) && id > 0 && id <= 2147483647);
+      if (ids.length) {
+        try {
+          const result = await pool.query('SELECT 1 FROM "HiddenUserProfile" WHERE "wikidotId" = ANY($1::int[]) LIMIT 1', [ids]);
+          if (result.rows.length) return res.status(404).json({ error: 'not_found' });
+        } catch (error) {
+          return next(error);
+        }
+      }
+    }
     const avatarUserId = wikidotAvatarUserId(url);
     if (avatarUserId) {
       // 同一 URL 的图片与样式响应必须是不同缓存变体。
