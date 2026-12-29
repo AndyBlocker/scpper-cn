@@ -335,7 +335,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                  COALESCE(MAX(u."displayName"), p."createdByName") AS "displayName"
           FROM "PublicForumPost" p
           LEFT JOIN "PublicUser" u ON u."wikidotId" = p."createdByWikidotId"
-          WHERE p."isDeleted" = false AND p."createdByName" IS NOT NULL
+          WHERE p."isDeleted" = false AND p."createdByName" IS NOT NULL AND NOT p."authorHidden"
           GROUP BY p."createdByName", p."createdByWikidotId"
           ORDER BY "postCount" DESC, p."createdByWikidotId" DESC NULLS LAST, p."createdByName"
           LIMIT 10

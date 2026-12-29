@@ -49,7 +49,8 @@ CREATE OR REPLACE VIEW "PublicForumPost" AS
   SELECT p.id, p."threadId", p."parentId", p.title, p."textHtml",
     CASE WHEN h.id IS NULL THEN p."createdByName" ELSE '[用户已隐藏]' END AS "createdByName",
     CASE WHEN h.id IS NULL THEN p."createdByWikidotId" END AS "createdByWikidotId",
-    p."createdByType", p."createdAt", p."editedAt", p."isDeleted", p."syncedAt"
+    p."createdByType", p."createdAt", p."editedAt", p."isDeleted", p."syncedAt",
+    (h.id IS NOT NULL) AS "authorHidden"
   FROM "ForumPost" p LEFT JOIN "HiddenUserProfile" h ON h."wikidotId" = p."createdByWikidotId"
   WHERE p."threadId" NOT IN (SELECT id FROM "HiddenForumThread")
     AND p.id NOT IN (SELECT id FROM "HiddenForumPost");

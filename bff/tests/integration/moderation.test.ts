@@ -192,6 +192,9 @@ suite('content moderation on PostgreSQL', () => {
         expect(response.text).toContain('[用户已隐藏]');
         expect(response.text).not.toMatch(/22001|old name|测试编辑|private_editor/);
       }
+      const stats = (await get('/forums/stats').expect(200)).body;
+      expect(stats.postsCount).toBe(2);
+      expect(stats.topPosters.map((row: { wikidotId: number }) => row.wikidotId)).toEqual([22002]);
       const thread = (await get('/forums/threads/52')).body;
       expect(thread.thread).toMatchObject({ title: 'retained title', createdByWikidotId: null });
       expect(thread.posts[0]).toMatchObject({ floor: 1, textHtml: 'retained post', authorExists: false, isHidden: false });

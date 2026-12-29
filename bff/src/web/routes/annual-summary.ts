@@ -30,27 +30,32 @@ const CACHE_HEADER = 'no-cache';
 export function publicAnnualData(data: string, hidden?: Set<number>, names?: Set<string>): string {
   if (!hidden?.size) return data;
   const placeholder = '[用户已隐藏]';
-  const summary = JSON.parse(data, (key, value) => {
-    if (typeof value === 'string' && ['authorDisplayName', 'author'].includes(key) && names?.has(value)) {
-      return placeholder;
-    }
-    if (!value || typeof value !== 'object') return value;
-    if (Array.isArray(value)) {
-      return key === 'authors'
-        ? value.map(author => typeof author === 'string' && names?.has(author) ? placeholder : author)
-        : value;
-    }
+  const aliases = new Set(names);
+  // Resolve identities while parsing, then apply historical names to bare
+  // credits during serialization, regardless of their order in the file.
+  const summary = JSON.parse(data, (_key, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     if ('name' in value && hidden.has(Number(value.wid))) {
+      if (typeof value.name === 'string' && value.name) aliases.add(value.name);
       value.wid = null;
       value.name = placeholder;
     }
     if (('displayName' in value || 'userName' in value) && hidden.has(Number(value.wikidotId))) {
+      for (const name of [value.userName, value.displayName]) {
+        if (typeof name === 'string' && name) aliases.add(name);
+      }
       value.userId = value.wikidotId = value.userName = value.avatarUrl = null;
       value.displayName = placeholder;
     }
     return value;
   });
-  return JSON.stringify(summary);
+  return JSON.stringify(summary, (key, value) => {
+    if (key === 'authors' && Array.isArray(value)) {
+      return value.map(author => typeof author === 'string' && aliases.has(author) ? placeholder : author);
+    }
+    return typeof value === 'string' && ['authorDisplayName', 'author', 'authors'].includes(key) && aliases.has(value)
+      ? placeholder : value;
+  });
 }
 
 export function annualSummaryRouter() {

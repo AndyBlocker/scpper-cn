@@ -94,7 +94,7 @@ test('annual snapshots distinguish people, credits, and works with the same nume
   ] };
   const raw = JSON.stringify(report);
   expect(publicAnnualData(raw, new Set())).toBe(raw);
-  const data = JSON.parse(publicAnnualData(raw, new Set([12]), new Set(['old'])));
+  const data = JSON.parse(publicAnnualData(raw, new Set([12]), new Set(['new nickname'])));
   expect(data.authors).toEqual(['[用户已隐藏]', 'normal']);
   expect(data.top[0]).toEqual({ wid: null, name: '[用户已隐藏]', n: 3 });
   expect(data.top[1]).toEqual({ wid: 12, title: 'retained', authorDisplayName: '[用户已隐藏]' });
