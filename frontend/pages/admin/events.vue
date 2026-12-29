@@ -1,373 +1,140 @@
 <template>
-  <div class="mx-auto max-w-6xl space-y-8 py-10">
-    <h1 class="text-2xl font-bold text-neutral-900 dark:text-neutral-100">活动月历管理</h1>
-
-    <div v-if="authStatus === 'unknown'" class="rounded-xl border border-dashed border-neutral-200/70 bg-white/70 p-6 text-sm text-neutral-600 dark:border-neutral-800/70 dark:bg-neutral-900/60 dark:text-neutral-300">
-      正在校验登录状态...
-    </div>
-
-    <div v-else-if="authStatus === 'unauthenticated'" class="rounded-xl border border-neutral-200/70 bg-white/80 p-6 text-sm text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900/80 dark:text-neutral-300">
-      <p>请先登录账户以访问管理页面。</p>
-      <NuxtLink to="/auth/login" class="mt-2 inline-block text-[rgb(var(--accent-strong))] hover:underline">前往登录</NuxtLink>
-    </div>
-
-    <div v-else>
-      <div v-if="adminError" class="rounded-xl border border-rose-200/70 bg-rose-50/70 p-6 text-sm text-rose-600 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200">
-        {{ adminError }}
+  <section class="ad-stack">
+    <header class="ad-row ad-head">
+      <div><h1>活动月历</h1><p class="ad-sub">管理公开日历与未发布的草稿 · 东八区</p></div>
+      <button class="ad-btn primary" @click="open()"><Plus :size="16" />新增活动</button>
+    </header>
+    <p v-if="notice" role="status" class="ad-msg ok">{{ notice }}</p>
+    <p v-if="error && !dialog" role="alert" class="ad-msg bad">{{ error }} <button class="ad-link" @click="refresh">重试</button></p>
+    <div class="ad-surface">
+      <div class="ad-tools">
+        <div class="ad-tabs">
+          <button v-for="tab in tabs" :key="tab" :aria-pressed="tab === state" @click="state = tab">{{ tab }} {{ count(tab) }}</button>
+        </div>
+        <input v-model.trim="query" type="search" placeholder="搜索活动标题或摘要" aria-label="搜索活动" class="ad-input ad-grow">
       </div>
-
-      <div v-else class="space-y-8">
-        <!-- Create -->
-        <section class="space-y-4 rounded-lg border border-neutral-200/70 bg-white/80 p-5 shadow-sm dark:border-neutral-800/70 dark:bg-neutral-900/70">
-          <header class="space-y-1">
-            <h2 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">新增活动</h2>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">填写活动信息后保存，即可在工具中心的“活动月历”展示。</p>
-          </header>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">标题</label>
-              <input v-model="form.title" type="text" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
+      <p v-if="loading" role="status" class="ad-empty">正在加载活动…</p>
+      <p v-else-if="!filtered.length" class="ad-empty">没有符合条件的活动</p>
+      <ul v-else class="ad-list">
+        <li v-for="ev in filtered.slice(offset,offset+20)" :key="ev.id" class="ad-row">
+          <div class="event-date"><strong>{{ adminDate(ev.startsAt).slice(5) }}</strong><small>{{ adminDate(ev.startsAt).slice(0,4) }}</small></div>
+          <div class="ad-grow">
+            <div class="ad-actions"><span class="ad-dot" :style="{ backgroundColor: ev.color || 'var(--ad-accent)' }"></span><strong>{{ ev.title }}</strong>
+              <span class="ad-pill" :class="{ ok: ev.isPublished }">{{ ev.isPublished ? '已发布' : '草稿' }}</span>
             </div>
-            <div class="space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">摘要</label>
-              <input v-model="form.summary" type="text" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" placeholder="显示在条带上（可选）" />
-            </div>
-            <div class="space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">开始日期</label>
-              <input v-model="form.startsAt" type="date" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-            </div>
-            <div class="space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">结束日期</label>
-              <input v-model="form.endsAt" type="date" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-            </div>
-            <div class="space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">颜色</label>
-              <div class="flex items-center gap-2">
-                <input v-model="form.color" type="color" class="h-9 w-12 rounded border border-neutral-300 dark:border-neutral-700" />
-                <input v-model="form.color" type="text" placeholder="#22c55e" class="flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-              </div>
-            </div>
-            <div class="space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">发布</label>
-              <label class="inline-flex items-center gap-2">
-                <input v-model="form.isPublished" type="checkbox" class="rounded border-neutral-300 text-[rgb(var(--accent-strong))] focus:ring-[var(--g-accent)]" />
-                <span class="text-sm">公开展示</span>
-              </label>
-            </div>
-            <div class="sm:col-span-2 space-y-2">
-              <label class="text-xs text-neutral-500 dark:text-neutral-400">详细说明（Markdown）</label>
-              <textarea v-model="form.detailsMd" class="w-full min-h-[140px] rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" placeholder="支持 Markdown 格式"></textarea>
-            </div>
+            <p class="ad-sub mt-1">{{ adminDate(ev.startsAt) }} 至 {{ adminDate(ev.endsAt) }}</p>
+            <p v-if="ev.summary" class="ad-sub line-clamp-2">{{ ev.summary }}</p>
           </div>
-          <div class="flex items-center justify-end gap-2">
-            <button class="rounded-lg border border-neutral-200 px-4 py-2 text-sm dark:border-neutral-700" @click="resetForm">重置</button>
-            <button :disabled="saving" class="rounded-lg bg-[rgb(var(--accent-strong))] px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-[var(--g-accent)] disabled:opacity-60" @click="createEvent">保存</button>
+          <div class="ad-actions">
+            <button class="ad-btn" :disabled="busy" @click="open(ev)">编辑</button>
+            <button class="ad-btn" :disabled="busy" @click="open(ev, 'publish')">{{ ev.isPublished ? '撤下' : '发布' }}</button>
+            <button class="ad-icon" :disabled="busy" :aria-label="'删除 ' + ev.title" @click="open(ev, 'delete')"><Trash2 :size="16" /></button>
           </div>
-          <transition name="fade">
-            <p v-if="message" class="text-xs text-emerald-700 dark:text-emerald-300">{{ message }}</p>
-          </transition>
-          <transition name="fade">
-            <p v-if="error" class="text-xs text-rose-600 dark:text-rose-300">{{ error }}</p>
-          </transition>
-        </section>
-
-        <!-- List -->
-        <section class="space-y-4 rounded-lg border border-neutral-200/70 bg-white/80 p-5 shadow-sm dark:border-neutral-800/70 dark:bg-neutral-900/70">
-          <header class="flex items-center justify-between">
-            <h2 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">活动列表</h2>
-            <button class="text-xs text-[rgb(var(--accent-strong))] hover:underline" @click="refresh">刷新</button>
-          </header>
-          <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-neutral-200 dark:divide-neutral-800">
-              <thead class="bg-neutral-50/60 dark:bg-neutral-800/60">
-                <tr>
-                  <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">标题</th>
-                  <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">时间</th>
-                  <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">发布</th>
-                  <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">操作</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-neutral-200 bg-white/70 dark:divide-neutral-800 dark:bg-neutral-900/40">
-                <template v-for="ev in items" :key="ev.id">
-                  <tr>
-                    <td class="px-4 py-3 text-sm">
-                      <div class="flex items-center gap-2">
-                        <span :style="{ background: ev.color || '#64748b' }" class="inline-block h-3 w-3 rounded"></span>
-                        <span class="font-medium">{{ ev.title }}</span>
-                        <span v-if="ev.summary" class="text-neutral-500 dark:text-neutral-400">· {{ ev.summary }}</span>
-                      </div>
-                    </td>
-                    <td class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-300">
-                      {{ formatRange(ev.startsAt, ev.endsAt) }}
-                    </td>
-                    <td class="px-4 py-3 text-sm">
-                      <label class="inline-flex items-center gap-2">
-                        <input type="checkbox" v-model="ev.isPublished" @change="togglePublish(ev)" />
-                        <span class="text-xs">{{ ev.isPublished ? '已发布' : '未发布' }}</span>
-                      </label>
-                    </td>
-                    <td class="px-4 py-3 text-sm text-right">
-                      <button class="rounded border border-neutral-300 px-2 py-1 mr-2 text-xs text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800" @click="openEdit(ev)">编辑</button>
-                      <button class="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800" @click="remove(ev)">删除</button>
-                    </td>
-                  </tr>
-                  <!-- Inline editor row -->
-                  <tr v-if="editingId === ev.id" class="bg-neutral-50/50 dark:bg-neutral-800/40">
-                    <td colspan="4" class="px-4 py-4">
-                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">标题</label>
-                          <input v-model="edit.title" type="text" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-                        </div>
-                        <div class="space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">摘要</label>
-                          <input v-model="edit.summary" type="text" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-                        </div>
-                        <div class="space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">开始日期</label>
-                          <input v-model="edit.startsAt" type="date" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-                        </div>
-                        <div class="space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">结束日期</label>
-                          <input v-model="edit.endsAt" type="date" class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-                        </div>
-                        <div class="space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">颜色</label>
-                          <div class="flex items-center gap-2">
-                            <input v-model="edit.color" type="color" class="h-9 w-12 rounded border border-neutral-300 dark:border-neutral-700" />
-                            <input v-model="edit.color" type="text" placeholder="#22c55e" class="flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800" />
-                          </div>
-                        </div>
-                        <div class="space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">发布</label>
-                          <label class="inline-flex items-center gap-2">
-                            <input v-model="edit.isPublished" type="checkbox" class="rounded border-neutral-300 text-[rgb(var(--accent-strong))] focus:ring-[var(--g-accent)]" />
-                            <span class="text-sm">公开展示</span>
-                          </label>
-                        </div>
-                        <div class="sm:col-span-2 space-y-2">
-                          <label class="text-xs text-neutral-500 dark:text-neutral-400">详细说明（Markdown）</label>
-                          <textarea v-model="edit.detailsMd" class="w-full min-h-[120px] rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[var(--g-accent)] dark:border-neutral-700 dark:bg-neutral-800"></textarea>
-                        </div>
-                      </div>
-                      <div class="mt-3 flex items-center justify-end gap-2">
-                        <button class="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm dark:border-neutral-700" @click="cancelEdit">取消</button>
-                        <button :disabled="savingEdit" class="rounded-lg bg-[rgb(var(--accent-strong))] px-4 py-1.5 text-sm font-semibold text-white shadow transition hover:bg-[var(--g-accent)] disabled:opacity-60" @click="saveEdit">保存修改</button>
-                      </div>
-                      <transition name="fade"><p v-if="editMessage" class="text-xs text-emerald-700 dark:text-emerald-300 mt-1">{{ editMessage }}</p></transition>
-                      <transition name="fade"><p v-if="editError" class="text-xs text-rose-600 dark:text-rose-300 mt-1">{{ editError }}</p></transition>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+        </li>
+      </ul>
+      <AdminPager :total="filtered.length" :offset="offset" :disabled="busy || loading" @page="offset = $event" />
     </div>
-  </div>
+    <AdminDialog v-if="dialog" :title="dialogTitle" :busy="busy" :error="error" @close="close">
+      <form v-if="dialog === 'edit'" id="event-edit" class="ad-stack" @submit.prevent="submit">
+        <label class="ad-field">活动标题<input v-model.trim="form.title" class="ad-input" required maxlength="180" autofocus></label>
+        <div class="ad-grid">
+          <label class="ad-field">开始日期<input v-model="form.start" class="ad-input" type="date" required></label>
+          <label class="ad-field">结束日期<input v-model="form.end" class="ad-input" type="date" required :min="form.start"></label>
+        </div>
+        <label class="ad-field">摘要<input v-model="form.summary" class="ad-input" placeholder="在月历中简要介绍活动"></label>
+        <div class="ad-row">
+          <label class="ad-check">日历颜色<input v-model="form.color" type="color" class="h-8 w-12 cursor-pointer"></label>
+          <label class="ad-check"><input v-model="form.published" type="checkbox">保存后公开</label>
+        </div>
+        <div class="ad-row"><label for="details">活动详情 · Markdown</label>
+          <button type="button" class="ad-link" @click="preview = !preview">{{ preview ? '返回编辑' : '预览详情' }}</button>
+        </div>
+        <div v-if="preview" class="ad-msg prose dark:prose-invert max-h-72 overflow-auto" v-html="safePreview" />
+        <textarea v-else id="details" v-model="form.details" class="ad-input" rows="6" placeholder="说明、规则与相关链接" />
+      </form>
+      <template v-else>
+        <strong>{{ target?.title }}</strong>
+        <p>{{ dialog === 'delete' ? '删除后无法恢复。只想从公开月历移除时，可以选择撤下。' : target?.isPublished ? '撤下后活动将保留在草稿中。' : '发布后所有访客都能在月历中看到该活动。' }}</p>
+      </template>
+      <template #footer>
+        <button class="ad-btn" :disabled="busy" @click="close">取消</button>
+        <button v-if="dialog === 'edit'" form="event-edit" type="submit" class="ad-btn primary" :disabled="busy">{{ form.published ? '保存并公开' : '保存草稿' }}</button>
+        <button v-else class="ad-btn" :class="dialog === 'delete' ? 'danger' : 'primary'" :disabled="busy" @click="submit">{{ dialogTitle }}</button>
+      </template>
+    </AdminDialog>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useAuth } from '@/composables/useAuth';
-
-type EventItem = {
-  id: string
-  title: string
-  summary: string | null
-  color: string | null
-  startsAt: string
-  endsAt: string
-  detailsMd: string | null
-  isPublished: boolean
+import { Plus, Trash2 } from 'lucide-vue-next'
+import MarkdownIt from 'markdown-it'
+import DOMPurify from 'isomorphic-dompurify'
+import { adminDate } from '~/utils/admin'
+useHead({ title: '活动月历 · 管理中心' })
+type EventItem = { id: string; updatedAt: string; title: string; summary: string | null; color: string | null; startsAt: string; endsAt: string; detailsMd: string | null; isPublished: boolean }
+const { api, load, save, loading, busy, error, notice } = useAdmin()
+const tabs = ['全部','已发布','草稿']
+const query = ref('')
+const offset = ref(0)
+const state = ref('全部')
+const items = ref<EventItem[]>([])
+const dialog = ref<'edit' | 'delete' | 'publish'>()
+const target = ref<EventItem>()
+const dialogTitle = computed(() => dialog.value === 'edit' ? (target.value ? '编辑活动' : '新增活动') : dialog.value === 'delete' ? '确认删除' : target.value?.isPublished ? '确认撤下' : '确认发布')
+const form = reactive({ title: '', start: '', end: '', summary: '', details: '', published: false, color: '' })
+const preview = ref(false)
+const markdown = new MarkdownIt({ html: false, breaks: true })
+const safePreview = computed(() => DOMPurify.sanitize(markdown.render(form.details || '暂无详情'), { FORBID_TAGS: ['img'] }))
+const results = computed(() => items.value.filter(e => [e.title, e.summary].join(' ').toLowerCase().includes(query.value.toLowerCase())))
+function matches(e: EventItem, tab: string) { return tab === '全部' || (tab === '已发布') === e.isPublished }
+const filtered = computed(() => results.value.filter(e => matches(e, state.value)))
+function count(tab: string) { return results.value.filter(e => matches(e, tab)).length }
+watch([query, state], () => { offset.value = 0 })
+function refresh() {
+  return load(() => api<{ items: EventItem[] }>('/admin/events'), data => {
+    items.value = data.items
+    if (offset.value >= filtered.value.length) offset.value = Math.max(0, offset.value - 20)
+  })
 }
-
-const { $bff } = useNuxtApp();
-const { status: authStatusRef } = useAuth();
-const authStatus = ref<'unknown'|'authenticated'|'unauthenticated'>(authStatusRef.value);
-
-const adminError = ref<string | null>(null);
-
-const items = ref<EventItem[]>([]);
-const saving = ref(false);
-const message = ref('');
-const error = ref('');
-
-// Editing state
-const editingId = ref<string | null>(null);
-const savingEdit = ref(false);
-const editMessage = ref('');
-const editError = ref('');
-const edit = ref({
-  title: '',
-  summary: '',
-  color: '#22c55e',
-  startsAt: '',
-  endsAt: '',
-  detailsMd: '',
-  isPublished: true
-});
-
-const form = ref({
-  title: '',
-  summary: '',
-  color: '#22c55e',
-  startsAt: '',
-  endsAt: '',
-  detailsMd: '',
-  isPublished: true
-});
-
-function resetForm() {
-  form.value = {
-    title: '',
-    summary: '',
-    color: '#22c55e',
-    startsAt: '',
-    endsAt: '',
-    detailsMd: '',
-    isPublished: true
-  };
+function open(ev?: EventItem, action: 'edit' | 'publish' | 'delete' = 'edit') {
+  error.value = notice.value = ''
+  preview.value = false
+  target.value = ev
+  Object.assign(form, { title: ev?.title ?? '', start: ev ? adminDate(ev.startsAt) : '', end: ev ? adminDate(ev.endsAt) : '',
+    summary: ev?.summary ?? '', color: ev?.color || '#2563eb', details: ev?.detailsMd ?? '', published: ev?.isPublished ?? false })
+  dialog.value = action
 }
-
-function formatRange(start: string, end: string) {
-  const s = new Date(start);
-  const e = new Date(end);
-  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return `${fmt(s)} 至 ${fmt(e)}`;
+function close() { dialog.value = undefined; error.value = '' }
+function submit() {
+  return save(async () => {
+    const ev = target.value
+    const url = '/admin/events' + (ev ? '/' + encodeURIComponent(ev.id) : '')
+    if (dialog.value === 'delete') {
+      await api(url, { method: 'DELETE', params: { expectedUpdatedAt: ev?.updatedAt } })
+      notice.value = '活动已删除。'
+    } else if (dialog.value === 'publish' && ev) {
+      await api(url, { method: 'PATCH', body: { expectedUpdatedAt: ev.updatedAt, isPublished: !ev.isPublished } })
+      notice.value = ev.isPublished ? '活动已撤下。' : '活动已发布。'
+    } else {
+      if (!form.title || !form.start || !form.end || form.end < form.start) { error.value = '请核对标题与日期范围。'; return }
+      const asDate = (day: string, previous?: string) => previous && adminDate(previous) === day ? previous : day + 'T04:00:00.000Z'
+      await api(url, { method: ev ? 'PATCH' : 'POST', body: {
+        expectedUpdatedAt: ev?.updatedAt, title: form.title, startsAt: asDate(form.start, ev?.startsAt), endsAt: asDate(form.end, ev?.endsAt),
+        detailsMd: form.details || null, summary: form.summary || null, color: form.color, isPublished: form.published
+      } })
+      notice.value = form.published ? '活动已保存并公开。' : '已保存为草稿。'
+      state.value = '全部'
+      query.value = ''
+      offset.value = 0
+    }
+    close()
+    await refresh()
+  })
 }
-
-function fromIsoToLocalDate(iso: string): string {
-  const d = new Date(iso);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-async function refresh() {
-  try {
-    const res = await $bff<{ items: EventItem[] }>('/admin/events');
-    items.value = res.items || [];
-  } catch (err: any) {
-    if (err?.response?.status === 401) adminError.value = '未登录';
-    else if (err?.response?.status === 403) adminError.value = '无访问权限';
-    else adminError.value = '加载失败';
-  }
-}
-
-async function createEvent() {
-  message.value = '';
-  error.value = '';
-  if (!form.value.title || !form.value.startsAt || !form.value.endsAt) {
-    error.value = '请完整填写标题、开始和结束日期';
-    return;
-  }
-  saving.value = true;
-  try {
-    const payload = {
-      title: form.value.title,
-      summary: form.value.summary || null,
-      color: form.value.color || null,
-      startsAt: toIsoDate(form.value.startsAt),
-      endsAt: toIsoDate(form.value.endsAt),
-      detailsMd: form.value.detailsMd || null,
-      isPublished: !!form.value.isPublished
-    };
-    await $bff('/admin/events', { method: 'POST', body: payload });
-    message.value = '创建成功';
-    resetForm();
-    await refresh();
-  } catch (err: any) {
-    error.value = err?.data?.error || '创建失败';
-  } finally {
-    saving.value = false;
-  }
-}
-
-function toIsoDate(localDate: string) {
-  // Interpret as local date (YYYY-MM-DD) and convert to ISO mid-day to avoid TZ shifts
-  const [y, m, d] = localDate.split('-').map((s) => parseInt(s, 10));
-  const date = new Date(y, (m - 1), d, 12, 0, 0);
-  return date.toISOString();
-}
-
-function openEdit(ev: EventItem) {
-  editMessage.value = '';
-  editError.value = '';
-  editingId.value = ev.id;
-  edit.value = {
-    title: ev.title,
-    summary: ev.summary || '',
-    color: ev.color || '#22c55e',
-    startsAt: fromIsoToLocalDate(ev.startsAt),
-    endsAt: fromIsoToLocalDate(ev.endsAt),
-    detailsMd: ev.detailsMd || '',
-    isPublished: !!ev.isPublished
-  };
-}
-
-function cancelEdit() {
-  editingId.value = null;
-}
-
-async function saveEdit() {
-  if (!editingId.value) return;
-  editMessage.value = '';
-  editError.value = '';
-  if (!edit.value.title || !edit.value.startsAt || !edit.value.endsAt) {
-    editError.value = '请完整填写标题、开始和结束日期';
-    return;
-  }
-  savingEdit.value = true;
-  try {
-    const payload = {
-      title: edit.value.title,
-      summary: edit.value.summary || null,
-      color: edit.value.color || null,
-      startsAt: toIsoDate(edit.value.startsAt),
-      endsAt: toIsoDate(edit.value.endsAt),
-      detailsMd: edit.value.detailsMd || null,
-      isPublished: !!edit.value.isPublished
-    };
-    await $bff(`/admin/events/${editingId.value}`, { method: 'PATCH', body: payload });
-    editMessage.value = '已保存修改';
-    editingId.value = null;
-    await refresh();
-  } catch (err: any) {
-    editError.value = err?.data?.error || '保存失败';
-  } finally {
-    savingEdit.value = false;
-  }
-}
-
-async function togglePublish(ev: EventItem) {
-  try {
-    await $bff(`/admin/events/${ev.id}`, { method: 'PATCH', body: { isPublished: !!ev.isPublished } });
-  } catch (err) {
-    // revert on failure
-    ev.isPublished = !ev.isPublished;
-  }
-}
-
-async function remove(ev: EventItem) {
-  if (!confirm(`确认删除活动 “${ev.title}”？`)) return;
-  try {
-    await $bff(`/admin/events/${ev.id}`, { method: 'DELETE' });
-    await refresh();
-  } catch (err) {
-    // eslint-disable-next-line no-alert
-    alert('删除失败');
-  }
-}
-
-onMounted(async () => {
-  await refresh();
-});
+onMounted(refresh)
 </script>
 
 <style scoped>
-.fade-enter-active, .fade-leave-active { transition: opacity .15s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.event-date { border-right: 1px solid var(--ad-line); padding-right: 18px; margin-right: 6px; text-align: center; }
+.event-date strong { display:block; font-size: 17px; }
 </style>

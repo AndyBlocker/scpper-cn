@@ -87,7 +87,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
               pv."wikidotId" AS "pageWikidotId",
               v.direction
            FROM "Vote" v
-           JOIN "PageVersion" pv ON pv.id = v."pageVersionId"
+           JOIN "PublicPageVersion" pv ON pv.id = v."pageVersionId"
            WHERE v."userId" = $1
              AND pv."wikidotId" = ANY($2::int[])
            ORDER BY pv."pageId", v.timestamp DESC`,
@@ -265,9 +265,9 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
          ia.bytes AS bytes,
          ia."canonicalUrl" AS "canonicalUrl"
        FROM "PageVersionImage" pvi
-       JOIN "PageVersion" pv ON pv.id = pvi."pageVersionId"
+       JOIN "PublicPageVersion" pv ON pv.id = pvi."pageVersionId"
        JOIN "ImageAsset" ia ON ia.id = pvi."imageAssetId"
-       WHERE pv."pageId" = (SELECT "pageId" FROM "PageVersion" WHERE id = $1 LIMIT 1)
+       WHERE pv."pageId" = (SELECT "pageId" FROM "PublicPageVersion" WHERE id = $1 LIMIT 1)
          AND pvi."normalizedUrl" = ANY($2::text[])
          AND pvi.status = 'RESOLVED'
          AND pvi."imageAssetId" IS NOT NULL
@@ -350,8 +350,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
     ] : [];
     const { rows: replacements } = await readPool.query(`
       SELECT p."wikidotId", pv.title
-      FROM "Page" p
-      JOIN "PageVersion" pv ON pv."pageId" = p.id
+      FROM "PublicPage" p
+      JOIN "PublicPageVersion" pv ON pv."pageId" = p.id
       WHERE p.id <> $1 AND p."isDeleted" = false
         AND pv."validTo" IS NULL AND pv."isDeleted" = false
         AND p."currentUrl" = ANY($2::text[]) /* reused-url */
@@ -377,7 +377,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
         pv."alternateTitle",
         pv.category,
         pv."wikidotId"
-      FROM "PageVersion" pv
+      FROM "PublicPageVersion" pv
       WHERE pv."pageId" = $1 AND pv."isDeleted" = false
       ORDER BY pv."validFrom" DESC NULLS LAST, pv.id DESC
       LIMIT 1
@@ -428,8 +428,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
         p."currentUrl" AS url,
         pv.*,
         CASE WHEN pv."isDeleted" THEN pv."validFrom" ELSE NULL END AS "deletedAt"
-      FROM "PageVersion" pv
-      JOIN "Page" p ON pv."pageId" = p.id
+      FROM "PublicPageVersion" pv
+      JOIN "PublicPage" p ON pv."pageId" = p.id
       WHERE ${whereClause}
       ORDER BY pv."validTo" IS NULL DESC, pv."validFrom" DESC NULLS LAST, pv.id DESC
       LIMIT 1
@@ -457,7 +457,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
     const { rows: currentRows } = await readPool.query(
       `SELECT id, "isDeleted"
-         FROM "PageVersion"
+         FROM "PublicPageVersion"
          WHERE "pageId" = $1 AND "validTo" IS NULL
          ORDER BY id DESC
          LIMIT 1`,
@@ -469,7 +469,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
     if (!effective) {
       const { rows: anyRows } = await readPool.query(
         `SELECT id, "isDeleted"
-           FROM "PageVersion"
+           FROM "PublicPageVersion"
            WHERE "pageId" = $1
            ORDER BY "validFrom" DESC NULLS LAST, id DESC
            LIMIT 1`,
@@ -479,7 +479,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
     } else if (effective.isDeleted) {
       const { rows: liveRows } = await readPool.query(
         `SELECT id, "isDeleted"
-           FROM "PageVersion"
+           FROM "PublicPageVersion"
            WHERE "pageId" = $1 AND "isDeleted" = false
            ORDER BY "validFrom" DESC NULLS LAST, id DESC
            LIMIT 1`,
@@ -504,7 +504,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
     if (wikidotId === null) return null;
 
     const { rows: pageRows } = await readPool.query(
-      'SELECT id FROM "Page" WHERE "wikidotId" = $1 LIMIT 1',
+      'SELECT id FROM "PublicPage" WHERE "wikidotId" = $1 LIMIT 1',
       [wikidotId]
     );
     if (pageRows.length === 0) return null;
@@ -585,7 +585,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
             r."wikidotId",
             p.id AS "pageId"
           FROM requested r
-          LEFT JOIN "Page" p ON p."wikidotId" = r."wikidotId"
+          LEFT JOIN "PublicPage" p ON p."wikidotId" = r."wikidotId"
         ),
         resolved AS (
           SELECT
@@ -599,21 +599,21 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           FROM page_ctx pc
           LEFT JOIN LATERAL (
             SELECT pv.id, pv."isDeleted"
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             WHERE pv."pageId" = pc."pageId" AND pv."validTo" IS NULL
             ORDER BY pv.id DESC
             LIMIT 1
           ) current_ver ON TRUE
           LEFT JOIN LATERAL (
             SELECT pv.id
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             WHERE pv."pageId" = pc."pageId" AND pv."isDeleted" = false
             ORDER BY pv."validFrom" DESC NULLS LAST, pv.id DESC
             LIMIT 1
           ) latest_live ON TRUE
           LEFT JOIN LATERAL (
             SELECT pv.id
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             WHERE pv."pageId" = pc."pageId"
             ORDER BY pv."validFrom" DESC NULLS LAST, pv.id DESC
             LIMIT 1
@@ -746,6 +746,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           "updatedAt"
         FROM "PageReference"
         WHERE "pageVersionId" = $1
+          AND moderation_slug("targetPath") NOT IN (SELECT slug FROM "HiddenPageAlias")
         ORDER BY "occurrence" DESC, "targetPath" ASC, "targetFragment" ASC NULLS FIRST, id ASC
       `;
 
@@ -818,8 +819,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           pv."createdAt",
           pv."revisionCount",
           pv."attributionCount"
-        FROM "PageVersion" pv
-        JOIN "Page" p ON pv."pageId" = p.id
+        FROM "PublicPageVersion" pv
+        JOIN "PublicPage" p ON pv."pageId" = p.id
         WHERE pv."validTo" IS NULL
           AND ($1::text IS NULL OR p."currentUrl" LIKE ($1::text || '%'))
           AND ($2::text IS NULL OR lower(pv.title) = $2::text)
@@ -918,14 +919,14 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           return res.status(400).json({ error: 'invalid_wikidotId' });
         }
         const { rows } = await readPool.query<{ id: number; wikidotId: number | null; currentUrl: string | null }>(
-          'SELECT id, "wikidotId", "currentUrl" FROM "Page" WHERE "wikidotId" = $1 LIMIT 1',
+          'SELECT id, "wikidotId", "currentUrl" FROM "PublicPage" WHERE "wikidotId" = $1 LIMIT 1',
           [wikidotIdNum]
         );
         if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
         pageRow = rows[0];
       } else if (url) {
         const { rows } = await readPool.query<{ id: number; wikidotId: number | null; currentUrl: string | null }>(
-          'SELECT id, "wikidotId", "currentUrl" FROM "Page" WHERE "currentUrl" = $1 LIMIT 1',
+          'SELECT id, "wikidotId", "currentUrl" FROM "PublicPage" WHERE "currentUrl" = $1 LIMIT 1',
           [url]
         );
         if (rows.length === 0) return res.status(404).json({ error: 'not_found' });
@@ -955,7 +956,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
             sv.source,
             sv.timestamp,
             sv."isLatest"
-         FROM "SourceVersion" sv
+         FROM "PublicSourceVersion" sv
          WHERE sv."pageVersionId" = $1
            AND sv.source IS NOT NULL
          ORDER BY sv."isLatest" DESC, sv.timestamp DESC
@@ -985,7 +986,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
       // SourceVersion 没有源码时，fallback 到 PageVersion.source
       const pageVersionSource = await readPool.query<{ source: string | null }>(
-        'SELECT source FROM "PageVersion" WHERE id = $1 LIMIT 1',
+        'SELECT source FROM "PublicPageVersion" WHERE id = $1 LIMIT 1',
         [targetVersionId]
       );
       const fallbackSource = pageVersionSource.rows[0]?.source ?? null;
@@ -1027,8 +1028,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           SELECT regexp_replace(url, '^https?://[^/]+', '') AS p FROM input
         )
         SELECT COALESCE(pv."wikidotId", p."wikidotId") AS "wikidotId", p."currentUrl" AS url, pv.title, pv."alternateTitle", pv.rating, pv.tags
-        FROM "PageVersion" pv
-        JOIN "Page" p ON pv."pageId" = p.id, path
+        FROM "PublicPageVersion" pv
+        JOIN "PublicPage" p ON pv."pageId" = p.id, path
         WHERE pv."validTo" IS NULL AND p."currentUrl" LIKE ('http://%' || path.p)
         ORDER BY pv."createdAt" DESC
         LIMIT $2::int
@@ -1072,11 +1073,12 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT pv.id
             FROM "PageVersion" pv TABLESAMPLE SYSTEM (${samplePercent})
             WHERE ${combinedFilter}
+              AND pv."pageId" NOT IN (SELECT id FROM "HiddenPage")
           )
           SELECT ${selectClause}
           FROM sampled s
-          JOIN "PageVersion" pv ON pv.id = s.id
-          JOIN "Page" p ON pv."pageId" = p.id
+          JOIN "PublicPageVersion" pv ON pv.id = s.id
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           ${extraJoins}
           WHERE ${combinedFilter}
           ORDER BY random()
@@ -1089,8 +1091,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
         const fallbackSql = `
           SELECT ${selectClause}
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           ${extraJoins}
           WHERE ${combinedFilter}
           ORDER BY random()
@@ -1298,14 +1300,14 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
             u."wikidotId"   AS "userWikidotId",
             sv."revisionNumber" AS "revisionNumber",
             COALESCE(sv."hasSource", false) AS "hasSource"${withSource ? ', sv.source' : ''}
-          FROM "Revision" r
+          FROM "PublicRevision" r
           LEFT JOIN "User" u ON u.id = r."userId"
           LEFT JOIN LATERAL (
             SELECT 
               s."revisionNumber",
               ${withSource ? 's.source,' : ''}
               (s.source IS NOT NULL) AS "hasSource"
-            FROM "SourceVersion" s
+            FROM "PublicSourceVersion" s
             WHERE s."revisionId" = r.id
             ORDER BY s."isLatest" DESC, s.timestamp DESC
             LIMIT 1
@@ -1331,15 +1333,15 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           u."wikidotId"   AS "userWikidotId",
           sv."revisionNumber" AS "revisionNumber",
           COALESCE(sv."hasSource", false) AS "hasSource"${withSource ? ', sv.source' : ''}
-        FROM "Revision" r
-        JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
+        FROM "PublicRevision" r
+        JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
         LEFT JOIN "User" u ON u.id = r."userId"
         LEFT JOIN LATERAL (
           SELECT 
             s."revisionNumber",
             ${withSource ? 's.source,' : ''}
             (s.source IS NOT NULL) AS "hasSource"
-          FROM "SourceVersion" s
+          FROM "PublicSourceVersion" s
           WHERE s."revisionId" = r.id
           ORDER BY s."isLatest" DESC, s.timestamp DESC
           LIMIT 1
@@ -1370,7 +1372,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
         if (!context.effectiveVersionId) return res.json({ total: 0 });
         const { rows } = await readPool.query(
           `SELECT COUNT(*)::int AS total
-             FROM "Revision" r
+             FROM "PublicRevision" r
             WHERE r."pageVersionId" = $1
               AND ($2::text IS NULL OR r.type = $2::text)`,
           [context.effectiveVersionId, type || null]
@@ -1380,8 +1382,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
       const { rows } = await readPool.query(
         `SELECT COUNT(*)::int AS total
-           FROM "Revision" r
-           JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
+           FROM "PublicRevision" r
+           JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
           WHERE pv."pageId" = $1
             AND ($2::text IS NULL OR r.type = $2::text)`,
         [context.pageId, type || null]
@@ -1454,7 +1456,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           ${withSource ? 'pv.source AS source,' : ''}
           CASE WHEN pv.source IS NULL THEN false ELSE true END AS "hasSource",
           COALESCE(attrs.attributions, '[]'::json) AS attributions
-        FROM "PageVersion" pv
+        FROM "PublicHistoryVersion" pv
         LEFT JOIN LATERAL (
           SELECT COALESCE(JSON_AGG(j ORDER BY j_rank) FILTER (WHERE j IS NOT NULL), '[]'::json) AS attributions
           FROM (
@@ -1501,7 +1503,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
       const { wikidotId, versionId } = req.params as Record<string, string>;
       // Ensure the version belongs to this wikidotId
       const check = await readPool.query(
-        `SELECT 1 FROM "PageVersion" pv WHERE pv.id = $1::int AND pv."wikidotId" = $2::int LIMIT 1`,
+        `SELECT 1 FROM "PublicHistoryVersion" pv WHERE pv.id = $1::int AND pv."wikidotId" = $2::int LIMIT 1`,
         [versionId, wikidotId]
       );
       if (check.rowCount === 0) return res.status(404).json({ error: 'not_found' });
@@ -1546,7 +1548,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
       const { wikidotId, versionId } = req.params as Record<string, string>;
       const sql = `
         SELECT pv.id AS "pageVersionId", pv.source
-        FROM "PageVersion" pv
+        FROM "PublicHistoryVersion" pv
         WHERE pv."wikidotId" = $1::int AND pv.id = $2::int
         LIMIT 1
       `;
@@ -1614,8 +1616,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
       // 找到该修订及其所属的 PageVersion 和时间
       const base = await readPool.query(
         `SELECT r.id AS "revisionId", r."wikidotId", r.timestamp, r."pageVersionId"
-         FROM "Revision" r
-         JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
+         FROM "PublicRevision" r
+         JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
          WHERE pv."wikidotId" = $1::int AND r.id = $2::int
          LIMIT 1`,
         [wikidotId, revisionId]
@@ -1626,7 +1628,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
       // 1) 取该修订的 SourceVersion（最新一条）
       const primary = await readPool.query(
         `SELECT s."revisionNumber", s.source
-         FROM "SourceVersion" s
+         FROM "PublicSourceVersion" s
          WHERE s."revisionId" = $1::int AND s.source IS NOT NULL
          ORDER BY s."isLatest" DESC, s.timestamp DESC
          LIMIT 1`,
@@ -1645,7 +1647,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
       // 2) 同一 PageVersion 内，回退到时间早于该修订、最近一条带源码的 SourceVersion
       const fallbackPrev = await readPool.query(
         `SELECT s."revisionNumber", s.source
-         FROM "SourceVersion" s
+         FROM "PublicSourceVersion" s
          WHERE s."pageVersionId" = $1::int
            AND s.source IS NOT NULL
            AND s.timestamp < $2::timestamptz
@@ -1665,7 +1667,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
       // 3) 回退到 PageVersion 的源码
       const pvRow = await readPool.query(
-        `SELECT pv.source FROM "PageVersion" pv WHERE pv.id = $1::int LIMIT 1`,
+        `SELECT pv.source FROM "PublicHistoryVersion" pv WHERE pv.id = $1::int LIMIT 1`,
         [row.pageVersionId]
       );
       if (pvRow.rows.length > 0 && pvRow.rows[0].source) {
@@ -1702,7 +1704,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
       const primary = await readPool.query<{ textContent: string | null }>(
         `SELECT pv."textContent"
-           FROM "PageVersion" pv
+           FROM "PublicPageVersion" pv
           WHERE pv.id = $1
           LIMIT 1`,
         [targetVersionId]
@@ -1719,7 +1721,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
       const fallback = await readPool.query<{ textContent: string | null }>(
         `SELECT s."textContent"
-           FROM "SourceVersion" s
+           FROM "PublicSourceVersion" s
           WHERE s."pageVersionId" = $1
             AND s."textContent" IS NOT NULL
           ORDER BY s."isLatest" DESC, s.timestamp DESC
@@ -1749,7 +1751,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
 
       const pv = await readPool.query(
         `SELECT pv.source
-           FROM "PageVersion" pv
+           FROM "PublicPageVersion" pv
           WHERE pv.id = $1
           LIMIT 1`,
         [targetVersionId]
@@ -1760,7 +1762,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
       // 2) 否则回退到最新一条带源码的 SourceVersion
       const lastWithSource = await readPool.query(
         `SELECT sv.id AS "sourceVersionId", sv."revisionId", sv."revisionNumber", sv.source
-         FROM "SourceVersion" sv
+         FROM "PublicSourceVersion" sv
          WHERE sv."pageVersionId" = $1::int AND sv.source IS NOT NULL
          ORDER BY sv."isLatest" DESC, sv.timestamp DESC
          LIMIT 1`,
@@ -1868,7 +1870,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
                      )
                    )
                ) AS authors
-        FROM "PageVersion" pv
+        FROM "PublicPageVersion" pv
         WHERE pv.id = $1
         LIMIT 1
       `;
@@ -1887,7 +1889,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
         const tagFreqSql = `
           SELECT t.tag, COUNT(*)::int AS cnt
           FROM UNNEST($1::text[]) AS t(tag)
-          JOIN "PageVersion" pv ON pv."validTo" IS NULL AND pv.tags @> ARRAY[t.tag]::text[]
+          JOIN "PublicPageVersion" pv ON pv."validTo" IS NULL AND pv.tags @> ARRAY[t.tag]::text[]
           GROUP BY t.tag
         `;
         const tagFreqResult = await readPool.query(tagFreqSql, [relevantTargetTags]);
@@ -1943,8 +1945,8 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
               ORDER BY COALESCE(u."wikidotId"::text, a."anonKey"), a.type ASC, a."order" ASC
             ) s
           ) AS authors_full
-        FROM "PageVersion" pv
-        JOIN "Page" p ON p.id = pv."pageId"
+        FROM "PublicPageVersion" pv
+        JOIN "PublicPage" p ON p.id = pv."pageId"
         LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
         WHERE pv."validTo" IS NULL
           AND pv."pageId" <> $2

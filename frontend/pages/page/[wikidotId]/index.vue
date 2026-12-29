@@ -106,7 +106,7 @@
         <div class="inline-flex items-center gap-1">
           <LucideIcon name="History" class="w-3.5 h-3.5" stroke-width="2" aria-hidden="true" />
           <span>
-            修订 {{ page?.revisionCount || 0 }}
+            公开修订 {{ revisionsCount?.total ?? '—' }}
             <template v-if="totalViewsCount > 0">
               · 浏览 {{ totalViewsDisplay }}
               <span v-if="todayViewsCount > 0" class="text-green-600 dark:text-green-400">
@@ -268,6 +268,7 @@
 <script setup lang="ts">
 import { resolvePageRating, resolvePageVoteMetrics } from '~/utils/pageVoteMetrics'
 import { computed, ref, watchEffect, onMounted, onBeforeUnmount } from 'vue'
+import { getErrorStatus } from '~/utils/httpError'
 import { definePageMeta, useAsyncData, useHead, useNuxtApp, useRoute, useRuntimeConfig } from '#imports'
 import { orderTags } from '~/composables/useTagOrder'
 import { onBeforeRouteUpdate } from 'vue-router'
@@ -324,6 +325,11 @@ const { data: page, pending: pagePending, error: pageError } = await useAsyncDat
   () => $bff(`/pages/by-id`, { params: { wikidotId: wikidotId.value } }),
   { watch: [() => route.params.wikidotId] }
 )
+
+// Stop SSR before loading independent subresources for an unavailable page.
+if (getErrorStatus(pageError.value) === 404) {
+  throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
+}
 
 // 预览可用性检查（仅客户端）
 const previewAvailable = ref(false)
@@ -483,16 +489,18 @@ const { data: revisionsPaged, pending: revisionsPending, error: revisionsError, 
   () => $bff(`/pages/${wikidotId.value}/revisions`, { params: { limit: pageSize.value, offset: revPage.value * pageSize.value, order: 'DESC', scope: 'latest' } }),
   { watch: [() => route.params.wikidotId, () => revPage.value, () => pageSize.value], server: false, lazy: true }
 )
-const hasMoreRevisions = computed(() => Array.isArray(revisionsPaged.value) && revisionsPaged.value.length === pageSize.value)
+const hasMoreRevisions = computed(() => revisionsCount.value
+  ? revPage.value + 1 < revTotalPages.value
+  : Array.isArray(revisionsPaged.value) && revisionsPaged.value.length === pageSize.value)
 function nextRevPage(){ if (hasMoreRevisions.value) revPage.value += 1 }
 function prevRevPage(){ if (revPage.value > 0) revPage.value -= 1 }
 const { data: revisionsCount, pending: revisionsCountPending } = await useAsyncData(
   () => `revs-count-${wikidotId.value}`,
-  () => $bff(`/pages/${wikidotId.value}/revisions/count`, { params: { scope: 'latest' } }),
+  () => $bff<{ total: number }>(`/pages/${wikidotId.value}/revisions/count`, { params: { scope: 'latest' } }),
   { watch: [() => route.params.wikidotId], server: false, lazy: true }
 )
 const revTotalPages = computed(() => {
-  const total = Number((revisionsCount as any).value?.total ?? page.value?.revisionCount ?? 0)
+  const total = Number(revisionsCount.value?.total ?? 0)
   if (!total || !pageSize.value) return 1
   return Math.max(1, Math.ceil(total / pageSize.value))
 })

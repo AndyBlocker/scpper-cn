@@ -37,6 +37,7 @@ export function useForumsApi() {
         authorExists: boolean
       }
       posts: Array<{
+        isHidden?: boolean
         id: number
         parentId: number | null
         title: string | null

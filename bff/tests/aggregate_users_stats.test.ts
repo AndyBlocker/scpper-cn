@@ -1,18 +1,23 @@
 import request from 'supertest';
 import { createServer } from '../src/start';
 
+// This suite mocks route-specific queries. Policy and cache epochs use separate integration tests.
+jest.mock('../src/web/utils/contentVisibility', () => ({
+  contentVisibility: () => (_req: unknown, _res: unknown, next: () => void) => next()
+}));
+
 jest.mock('pg', () => {
 	function makeRows(sql: string) {
-		if (sql.includes('COUNT(*)') && sql.includes('FROM "PageVersion"')) {
+		if (sql.includes('COUNT(*)') && sql.includes('FROM "PublicPageVersion"')) {
 			return [{ _count: 42 }];
 		}
-		if (sql.includes('FROM "Page"') && sql.includes('"wikidotId"')) {
+		if (sql.includes('FROM "PublicPage"') && sql.includes('"wikidotId"')) {
 			return [{ id: 999 }];
 		}
-		if (sql.includes('FROM "PageVersion"') && sql.includes('"validTo" IS NULL')) {
+		if (sql.includes('FROM "PublicPageVersion"') && sql.includes('"validTo" IS NULL')) {
 			return [{ id: 555, isDeleted: false }];
 		}
-		if (sql.includes('FROM "PageVersion"') && sql.includes('"isDeleted" = false') && sql.includes('"validFrom"')) {
+		if (sql.includes('FROM "PublicPageVersion"') && sql.includes('"isDeleted" = false') && sql.includes('"validFrom"')) {
 			return [{ id: 556 }];
 		}
 		if (
@@ -48,7 +53,7 @@ jest.mock('pg', () => {
 				{ date: '2025-08-20', votesCast: 5, lastVote: '2025-08-20T10:00:00Z' }
 			];
 		}
-		if (sql.includes('FROM "Revision"') && sql.includes('"revisionCount"')) {
+		if (sql.includes('FROM "PublicRevision"') && sql.includes('"revisionCount"')) {
 			return [
 				{ date: '2025-08-21', revisionCount: 3, pagesCreated: 1, lastRevision: '2025-08-21T09:30:00Z' },
 				{ date: '2025-08-20', revisionCount: 2, pagesCreated: 0, lastRevision: '2025-08-20T08:45:00Z' }

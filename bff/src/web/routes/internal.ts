@@ -1,10 +1,21 @@
 import { Router } from 'express';
+import type { Pool } from 'pg';
 import { getReadPoolSync } from '../utils/dbPool.js';
 import { createCache } from '../utils/cache.js';
 
-export function internalRouter() {
+export function internalRouter(primary?: Pool) {
   const router = Router();
   const readPool = getReadPoolSync();
+  // The card catalog lives in a separate database. Always check the primary
+  // before the catalog query applies its limit, even for cached author matches.
+  router.get('/gacha-hidden-pages', async (_req, res, next) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      const { rows } = await (primary ?? readPool).query('SELECT id, "wikidotId" FROM "HiddenPage"');
+      res.json({ items: rows });
+    } catch (err) { next(err); }
+  });
+
   const cache = createCache(null, 'internal:', { isolatedMemory: true, maxMemorySize: 200 });
   const MARKET_CATEGORIES = ['OVERALL', 'TRANSLATION', 'SCP', 'TALE', 'GOI', 'WANDERERS'] as const;
   type MarketCategory = typeof MARKET_CATEGORIES[number];
@@ -260,8 +271,8 @@ export function internalRouter() {
              pv."pageId" AS "pageId"
            FROM "Attribution" a
            JOIN matched_users mu ON mu.id = a."userId"
-           JOIN "PageVersion" pv ON pv.id = a."pageVerId"
-           LEFT JOIN "Page" p ON p.id = pv."pageId"
+           JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
+           LEFT JOIN "PublicPage" p ON p.id = pv."pageId"
            WHERE COALESCE(pv."wikidotId", p."wikidotId") IS NOT NULL
          )
          SELECT "wikidotId", "pageId"

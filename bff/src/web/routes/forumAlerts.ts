@@ -108,10 +108,10 @@ export function forumAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
           p."currentUrl" AS "pageUrl",
           pv.title AS "pageTitle",
           pv."alternateTitle" AS "pageAlternateTitle"
-        FROM "ForumInteractionAlert" a
-        JOIN "ForumThread" ft ON ft.id = a."threadId"
-        LEFT JOIN "Page" p ON p.id = a."pageId"
-        LEFT JOIN "PageVersion" pv ON pv."pageId" = a."pageId" AND pv."validTo" IS NULL
+        FROM "PublicForumInteractionAlert" a
+        JOIN "PublicForumThread" ft ON ft.id = a."threadId"
+        LEFT JOIN "PublicPage" p ON p.id = a."pageId"
+        LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = a."pageId" AND pv."validTo" IS NULL
         WHERE a."recipientUserId" = $1
           AND ($2::text IS NULL OR a.type = CAST($2 AS "ForumInteractionAlertType"))
           ${unreadOnly ? 'AND a."acknowledgedAt" IS NULL' : ''}
@@ -121,7 +121,7 @@ export function forumAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
 
       const unreadQuery = `
         SELECT COUNT(*)::int AS count
-        FROM "ForumInteractionAlert" a
+        FROM "PublicForumInteractionAlert" a
         WHERE a."recipientUserId" = $1
           AND ($2::text IS NULL OR a.type = CAST($2 AS "ForumInteractionAlertType"))
           AND a."acknowledgedAt" IS NULL

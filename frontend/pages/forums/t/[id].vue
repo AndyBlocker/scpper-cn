@@ -89,6 +89,7 @@ function isRegularUserType(userType: string | null | undefined): boolean {
 
 // Build post tree from flat list
 interface PostItem {
+  isHidden?: boolean
   id: number
   parentId?: number | null
   title?: string | null
@@ -155,6 +156,7 @@ const flatPosts = computed(() => {
     // Children: sort chronologically (asc) so replies read naturally
     const sortChildrenAsc = (node: TreeNode) => {
       node.children.sort((a, b) => {
+        if (a.post.floor != null && b.post.floor != null) return a.post.floor - b.post.floor
         const ta = a.post.createdAt ? new Date(a.post.createdAt).getTime() : 0
         const tb = b.post.createdAt ? new Date(b.post.createdAt).getTime() : 0
         return ta - tb
@@ -481,84 +483,90 @@ function copyFloorLink(floor: number) {
             <!-- Floor anchor (invisible, for #N linking) -->
             <span :id="`floor-${getFloorNumber(item)}`" class="invisible absolute" />
 
-            <!-- Post header -->
-            <div class="flex flex-wrap items-center gap-2 text-xs text-[rgb(var(--muted))]">
-              <!-- Floor number as anchor link -->
-              <a
-                :href="`#${getFloorNumber(item)}`"
-                class="shrink-0 font-mono text-[11px] text-[rgb(var(--muted)_/_0.6)] hover:text-[var(--g-accent)] transition-colors"
-                :title="`#${getFloorNumber(item)} 楼`"
-                @click.prevent="copyFloorLink(getFloorNumber(item))"
-              >#{{ getFloorNumber(item) }}</a>
+            <p v-if="item.post.isHidden" class="flex items-center gap-3 text-sm text-[rgb(var(--muted-strong))]">
+              <span class="font-mono text-xs">#{{ getFloorNumber(item) }}</span>
+              <span>[不当内容已由SCPPER-CN管理员隐藏]</span>
+            </p>
+            <template v-else>
+              <!-- Post header -->
+              <div class="flex flex-wrap items-center gap-2 text-xs text-[rgb(var(--muted))]">
+                <!-- Floor number as anchor link -->
+                <a
+                  :href="`#${getFloorNumber(item)}`"
+                  class="shrink-0 font-mono text-[11px] text-[rgb(var(--muted)_/_0.6)] hover:text-[var(--g-accent)] transition-colors"
+                  :title="`#${getFloorNumber(item)} 楼`"
+                  @click.prevent="copyFloorLink(getFloorNumber(item))"
+                >#{{ getFloorNumber(item) }}</a>
 
-              <UserAvatar
-                v-if="item.post.createdByWikidotId"
-                :wikidot-id="item.post.createdByWikidotId"
-                :name="item.post.authorDisplayName || item.post.createdByName"
-                :size="22"
-              />
-              <!-- #117：仅作者可关联到本站用户时出链接（否则纯文本，避免死链）。#118：用当前显示名。 -->
-              <NuxtLink
-                v-if="item.post.createdByWikidotId && item.post.authorExists && (item.post.authorDisplayName || item.post.createdByName)"
-                :to="`/user/${item.post.createdByWikidotId}`"
-                class="font-medium text-[rgb(var(--muted-strong))] hover:text-[var(--g-accent)] transition-colors"
-              >
-                {{ item.post.authorDisplayName || item.post.createdByName }}
-              </NuxtLink>
-              <span v-else-if="item.post.authorDisplayName || item.post.createdByName" class="font-medium text-[rgb(var(--muted-strong))]">
-                {{ item.post.authorDisplayName || item.post.createdByName }}
-              </span>
-              <span v-else class="italic">匿名用户</span>
+                <UserAvatar
+                  v-if="item.post.createdByWikidotId"
+                  :wikidot-id="item.post.createdByWikidotId"
+                  :name="item.post.authorDisplayName || item.post.createdByName"
+                  :size="22"
+                />
+                <!-- #117：仅作者可关联到本站用户时出链接（否则纯文本，避免死链）。#118：用当前显示名。 -->
+                <NuxtLink
+                  v-if="item.post.createdByWikidotId && item.post.authorExists && (item.post.authorDisplayName || item.post.createdByName)"
+                  :to="`/user/${item.post.createdByWikidotId}`"
+                  class="font-medium text-[rgb(var(--muted-strong))] hover:text-[var(--g-accent)] transition-colors"
+                >
+                  {{ item.post.authorDisplayName || item.post.createdByName }}
+                </NuxtLink>
+                <span v-else-if="item.post.authorDisplayName || item.post.createdByName" class="font-medium text-[rgb(var(--muted-strong))]">
+                  {{ item.post.authorDisplayName || item.post.createdByName }}
+                </span>
+                <span v-else class="italic">匿名用户</span>
 
-              <span v-if="item.post.createdByType && !isRegularUserType(item.post.createdByType)" class="text-[10px] rounded bg-[rgb(var(--tag-bg))] px-1 text-[rgb(var(--tag-text))]">
-                {{ item.post.createdByType }}
-              </span>
+                <span v-if="item.post.createdByType && !isRegularUserType(item.post.createdByType)" class="text-[10px] rounded bg-[rgb(var(--tag-bg))] px-1 text-[rgb(var(--tag-text))]">
+                  {{ item.post.createdByType }}
+                </span>
 
-              <span class="text-[rgb(var(--muted)_/_0.4)]">·</span>
-              <span v-if="item.post.createdAt">{{ formatDate(item.post.createdAt) }}</span>
-
-              <template v-if="item.post.editedAt">
                 <span class="text-[rgb(var(--muted)_/_0.4)]">·</span>
-                <span class="italic">编辑于 {{ formatDate(item.post.editedAt) }}</span>
-              </template>
+                <span v-if="item.post.createdAt">{{ formatDate(item.post.createdAt) }}</span>
 
-              <span v-if="item.post.isDeleted" class="text-red-500 dark:text-red-400 font-medium">[已删除]</span>
-              <a
-                v-if="item.post.sourcePostUrl"
-                :href="item.post.sourcePostUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="ml-auto inline-flex items-center gap-1 text-[var(--g-accent)] hover:underline"
-              >
-                <LucideIcon name="ExternalLink" class="w-3.5 h-3.5" stroke-width="2" aria-hidden="true" />
-                原帖
-              </a>
-            </div>
+                <template v-if="item.post.editedAt">
+                  <span class="text-[rgb(var(--muted)_/_0.4)]">·</span>
+                  <span class="italic">编辑于 {{ formatDate(item.post.editedAt) }}</span>
+                </template>
 
-            <!-- Reply indicator：用服务端父帖快照（作者 + 楼层），父帖即便在别的页也能显示
-                 "回复 @某人 #楼层"，不再因跨页静默丢失上下文（修 #114）。 -->
-            <div
-              v-if="item.post.parentId && item.post.parentCreatedByName"
-              class="mt-1 text-[11px] text-[rgb(var(--muted)_/_0.7)] inline-flex items-center gap-1"
-            >
-              <LucideIcon name="CornerDownRight" class="w-3 h-3" stroke-width="2" aria-hidden="true" />
-              回复 <span class="font-medium">{{ item.post.parentCreatedByName }}</span>
-              <span v-if="item.post.parentFloor" class="font-mono text-[rgb(var(--muted)_/_0.6)]">#{{ item.post.parentFloor }}</span>
-            </div>
+                <span v-if="item.post.isDeleted" class="text-red-500 dark:text-red-400 font-medium">[已删除]</span>
+                <a
+                  v-if="item.post.sourcePostUrl"
+                  :href="item.post.sourcePostUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ml-auto inline-flex items-center gap-1 text-[var(--g-accent)] hover:underline"
+                >
+                  <LucideIcon name="ExternalLink" class="w-3.5 h-3.5" stroke-width="2" aria-hidden="true" />
+                  原帖
+                </a>
+              </div>
 
-            <!-- Post title -->
-            <h4 v-if="item.post.title" class="mt-1 text-sm font-semibold text-[rgb(var(--fg))]">
-              {{ item.post.title }}
-            </h4>
-
-            <!-- Post content -->
-            <ClientOnly>
+              <!-- Reply indicator：用服务端父帖快照（作者 + 楼层），父帖即便在别的页也能显示
+                   "回复 @某人 #楼层"，不再因跨页静默丢失上下文（修 #114）。 -->
               <div
-                v-if="processHtml(item.post.textHtml)"
-                class="forum-post-content mt-2 text-sm text-[rgb(var(--fg))] prose prose-sm max-w-none dark:prose-invert"
-                v-html="processHtml(item.post.textHtml)"
-              ></div>
-            </ClientOnly>
+                v-if="item.post.parentId && item.post.parentCreatedByName"
+                class="mt-1 text-[11px] text-[rgb(var(--muted)_/_0.7)] inline-flex items-center gap-1"
+              >
+                <LucideIcon name="CornerDownRight" class="w-3 h-3" stroke-width="2" aria-hidden="true" />
+                回复 <span class="font-medium">{{ item.post.parentCreatedByName }}</span>
+                <span v-if="item.post.parentFloor" class="font-mono text-[rgb(var(--muted)_/_0.6)]">#{{ item.post.parentFloor }}</span>
+              </div>
+
+              <!-- Post title -->
+              <h4 v-if="item.post.title" class="mt-1 text-sm font-semibold text-[rgb(var(--fg))]">
+                {{ item.post.title }}
+              </h4>
+
+              <!-- Post content -->
+              <ClientOnly>
+                <div
+                  v-if="processHtml(item.post.textHtml)"
+                  class="forum-post-content mt-2 text-sm text-[rgb(var(--fg))] prose prose-sm max-w-none dark:prose-invert"
+                  v-html="processHtml(item.post.textHtml)"
+                ></div>
+              </ClientOnly>
+            </template>
           </div>
         </template>
         <div v-else class="text-sm text-[rgb(var(--muted))] text-center py-8">

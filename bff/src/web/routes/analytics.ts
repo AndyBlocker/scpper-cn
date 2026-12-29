@@ -53,10 +53,10 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
               -- effective tags/category: use current version unless deleted; for deleted, fallback to last non-deleted
               COALESCE(CASE WHEN pv."isDeleted" THEN prev.tags ELSE pv.tags END, ARRAY[]::text[]) AS e_tags,
               COALESCE(CASE WHEN pv."isDeleted" THEN prev.category ELSE pv.category END, pv.category) AS e_category
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             LEFT JOIN LATERAL (
               SELECT tags, category
-              FROM "PageVersion" pv_prev
+              FROM "PublicPageVersion" pv_prev
               WHERE pv_prev."pageId" = pv."pageId"
                 AND pv_prev."isDeleted" = false
               ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -67,7 +67,7 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT 
               ((p."firstPublishedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai') AS local_ts,
               ${CATEGORY_CASE_SQL} AS category
-            FROM "Page" p
+            FROM "PublicPage" p
             JOIN pv ON pv."pageId" = p.id
             WHERE p."firstPublishedAt" IS NOT NULL
               AND ($1::date IS NULL OR (((p."firstPublishedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai')::date >= $1::date))
@@ -102,10 +102,10 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
               pv."pageId",
               COALESCE(CASE WHEN pv."isDeleted" THEN prev.tags ELSE pv.tags END, ARRAY[]::text[]) AS e_tags,
               COALESCE(CASE WHEN pv."isDeleted" THEN prev.category ELSE pv.category END, pv.category) AS e_category
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             LEFT JOIN LATERAL (
               SELECT tags, category
-              FROM "PageVersion" pv_prev
+              FROM "PublicPageVersion" pv_prev
               WHERE pv_prev."pageId" = pv."pageId"
                 AND pv_prev."isDeleted" = false
               ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -117,7 +117,7 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT 
               date_trunc($3::text, ((p."firstPublishedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai'))::date AS bucket,
               ${CATEGORY_CASE_SQL} AS category
-            FROM "Page" p
+            FROM "PublicPage" p
             JOIN pv ON pv."pageId" = p.id
             WHERE p."firstPublishedAt" IS NOT NULL
               AND ($1::date IS NULL OR (((p."firstPublishedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai')::date >= $1::date))
@@ -192,10 +192,10 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT 
               pv."pageId",
               COALESCE(CASE WHEN pv."isDeleted" THEN prev.tags ELSE pv.tags END, ARRAY[]::text[]) AS e_tags
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             LEFT JOIN LATERAL (
               SELECT tags
-              FROM "PageVersion" pv_prev
+              FROM "PublicPageVersion" pv_prev
               WHERE pv_prev."pageId" = pv."pageId"
                 AND pv_prev."isDeleted" = false
               ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -206,7 +206,7 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT 
               -- Use Asia/Shanghai local time for bucketing
               date_trunc($3::text, ((p."firstPublishedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai'))::date AS bucket
-            FROM "Page" p
+            FROM "PublicPage" p
             JOIN pv ON pv."pageId" = p.id
             WHERE p."firstPublishedAt" IS NOT NULL
               AND ($1::date IS NULL OR (((p."firstPublishedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai')::date >= $1::date))
@@ -282,12 +282,12 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
             COALESCE(CASE WHEN pv."isDeleted" THEN prev.category ELSE pv.category END, pv.category) AS e_category,
             ps."wilson95",
             ps."controversy"
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           LEFT JOIN LATERAL (
             SELECT rating, "voteCount", "commentCount", tags, category
-            FROM "PageVersion" pv_prev
+            FROM "PublicPageVersion" pv_prev
             WHERE pv_prev."pageId" = pv."pageId"
               AND pv_prev."isDeleted" = false
             ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -322,11 +322,11 @@ export function analyticsRouter(pool: Pool, redis: RedisClientType | null) {
             COALESCE(CASE WHEN pv."isDeleted" THEN prev.tags ELSE pv.tags END, ARRAY[]::text[]) AS e_tags,
             COALESCE(CASE WHEN pv."isDeleted" THEN prev.category ELSE pv.category END, pv.category) AS e_category,
             p."firstPublishedAt" AS "firstRevisionAt"
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN LATERAL (
             SELECT tags, category
-            FROM "PageVersion" pv_prev
+            FROM "PublicPageVersion" pv_prev
             WHERE pv_prev."pageId" = pv."pageId"
               AND pv_prev."isDeleted" = false
             ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC

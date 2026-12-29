@@ -589,19 +589,19 @@ export async function runNotificationDispatch(options: DispatchOptions = {}): Pr
     // 用户完全可能在这个窗口里于网页上把这些提醒读掉 ——
     // 读完了还收到 QQ 推送是很突兀的体验。
     // 重发路径早就做了这个检查，常规路径一直没有：同一件事只做了一半。
-    const ackedNow = await findAcknowledgedDedupeKeys(prisma, keys);
-    if (ackedNow.size > 0) {
-      const remaining = items.filter((c) => !ackedNow.has(c.dedupeKey));
+    const suppressedNow = await findSuppressedDedupeKeys(prisma, keys);
+    if (suppressedNow.size > 0) {
+      const remaining = items.filter((c) => !suppressedNow.has(c.dedupeKey));
       await prisma.notificationDelivery.updateMany({
         where: {
-          dedupeKey: { in: [...ackedNow] },
+          dedupeKey: { in: [...suppressedNow] },
           state: 'PENDING',
           payload: { path: ['runId'], equals: RUN_ID }
         },
-        data: { state: 'CANCELLED', lastError: 'acknowledged_on_site' }
+        data: { state: 'CANCELLED', lastError: 'acknowledged_or_unavailable' }
       });
-      summary.suppressed += ackedNow.size;
-      console.log(`[notify] 用户 ${target.wikidotId} 有 ${ackedNow.size} 条在发送前已被站内读掉，取消推送`);
+      summary.suppressed += suppressedNow.size;
+      console.log(`[notify] 用户 ${target.wikidotId} 有 ${suppressedNow.size} 条在发送前已读或已不可见，取消推送`);
       if (remaining.length === 0) continue;
       // 整批只剩一部分：重新渲染消息，digestKey 保持不变（机器人侧去重语义不变）
       const reshown = remaining.slice(0, CIRCUIT_USER_MAX);
@@ -877,11 +877,6 @@ async function resumeScheduledBatches(
     groups.set(key, list);
   }
 
-  // 用户可能在这期间**在站内读掉了**这些告警。正常扫描会把已读的排除在外，
-  // 重发路径却只按投递状态取行、不回看来源 —— 于是「网页上早看过了，
-  // 过一会儿 QQ 又推一遍」。CANCELLED 这个状态本来就是为这种情况留的。
-  const acknowledged = await findAcknowledgedDedupeKeys(prisma, rows.map((r) => r.dedupeKey));
-
   // 本轮最多重发多少条记录。重发同样受全局上限约束：
   // 机器人健康但发送持续暂时失败时，队列会越积越多，
   // 不设上限就会在恢复的那一刻一次性灌出去。
@@ -970,19 +965,20 @@ async function resumeScheduledBatches(
       continue;
     }
 
-    // 站内已读的那些直接取消，不再推送
-    const stillPending = batch.filter((r) => !acknowledged.has(r.dedupeKey));
-    const cancelledKeys = batch.filter((r) => acknowledged.has(r.dedupeKey)).map((r) => r.dedupeKey);
+    // 逐批重查可见性，避免重发已经被屏蔽的旧消息。
+    const suppressed = await findSuppressedDedupeKeys(prisma, keys);
+    const stillPending = batch.filter((r) => !suppressed.has(r.dedupeKey));
+    const cancelledKeys = batch.filter((r) => suppressed.has(r.dedupeKey)).map((r) => r.dedupeKey);
     if (cancelledKeys.length > 0) {
       if (!dryRun) {
         await prisma.notificationDelivery.updateMany({
           where: { dedupeKey: { in: cancelledKeys }, state: 'SCHEDULED' },
-          data: { state: 'CANCELLED', lastError: 'acknowledged_on_site' }
+          data: { state: 'CANCELLED', lastError: 'acknowledged_or_unavailable' }
         });
       }
       // 计入 suppressed，否则运维摘要与账本对不上（取消掉的既不算 sent 也不算 failed）
       summary.suppressed += cancelledKeys.length;
-      console.log(`[notify] 批次 ${digestKey} 有 ${cancelledKeys.length} 条已在站内读过，取消推送`);
+      console.log(`[notify] 批次 ${digestKey} 有 ${cancelledKeys.length} 条已读或已不可见，取消推送`);
     }
     if (stillPending.length === 0) {
       // 整批都读过了，不必再发。digestKey 保持不变没有意义了，直接跳过。
@@ -1082,19 +1078,12 @@ async function resumeScheduledBatches(
   return { replayed, skipped: false };
 }
 
-/**
- * 找出这些 dedupeKey 里，来源告警**已在站内被读掉**的那些。
- *
- * dedupeKey 的前缀就是来源表、第二段就是主键（见 collectCandidates）：
- *   pma:<PageMetricAlert.id>:...  uaa:<UserActivityAlert.id>:...  fia:<ForumInteractionAlert.id>
- * 正常扫描本来就会把已读的排除在外，重发路径也必须做同样的检查 ——
- * 否则用户在网页上看完，过一会儿 QQ 还会再推一遍。
- */
-async function findAcknowledgedDedupeKeys(
+/** Only public, unread source alerts can authorize delivery of a persisted payload. */
+export async function findSuppressedDedupeKeys(
   prisma: PrismaClient,
   dedupeKeys: string[]
 ): Promise<Set<string>> {
-  const acked = new Set<string>();
+  const suppressed = new Set(dedupeKeys);
   // 一个来源 id 可能对应**多个** dedupeKey：PageMetricAlert / UserActivityAlert
   // 是就地合并的，同一行的 newValue 变化会生成新的键，而旧版本可能还留在 SCHEDULED。
   // 用 Map<id, string> 只会保住最后一个键，于是把来源标已读时只取消得掉一个版本，
@@ -1112,43 +1101,31 @@ async function findAcknowledgedDedupeKeys(
   for (const key of dedupeKeys) {
     const [prefix, rawId] = key.split(':');
     if (!prefix || !rawId) continue;
-    const id = Number.parseInt(rawId, 10);
-    if (!Number.isFinite(id)) continue;
+    const id = Number(rawId);
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647 || String(id) !== rawId) continue;
     if (prefix === 'pma') push(byPrefix.pma, id, key);
     else if (prefix === 'uaa') push(byPrefix.uaa, id, key);
     else if (prefix === 'fia') push(byPrefix.fia, id, key);
   }
 
-  const lookups: Array<Promise<void>> = [];
-  if (byPrefix.pma.size > 0) {
-    lookups.push((async () => {
-      const rows = await prisma.pageMetricAlert.findMany({
-        where: { id: { in: [...byPrefix.pma.keys()] }, acknowledgedAt: { not: null } },
-        select: { id: true }
-      });
-      for (const r of rows) for (const k of byPrefix.pma.get(r.id) ?? []) acked.add(k);
-    })());
-  }
-  if (byPrefix.uaa.size > 0) {
-    lookups.push((async () => {
-      const rows = await prisma.userActivityAlert.findMany({
-        where: { id: { in: [...byPrefix.uaa.keys()] }, acknowledgedAt: { not: null } },
-        select: { id: true }
-      });
-      for (const r of rows) for (const k of byPrefix.uaa.get(r.id) ?? []) acked.add(k);
-    })());
-  }
-  if (byPrefix.fia.size > 0) {
-    lookups.push((async () => {
-      const rows = await prisma.forumInteractionAlert.findMany({
-        where: { id: { in: [...byPrefix.fia.keys()] }, acknowledgedAt: { not: null } },
-        select: { id: true }
-      });
-      for (const r of rows) for (const k of byPrefix.fia.get(r.id) ?? []) acked.add(k);
-    })());
-  }
-  await Promise.all(lookups);
-  return acked;
+  const sources = [
+    [byPrefix.pma, Prisma.sql`SELECT id, NULL::text AS version FROM "PublicPageMetricAlert"`],
+    [byPrefix.uaa, Prisma.sql`SELECT id, COALESCE("revisionId", "pageVersionId")::text AS version FROM "PublicUserActivityAlert"`],
+    [byPrefix.fia, Prisma.sql`SELECT id, NULL::text AS version FROM "PublicForumInteractionAlert"`]
+  ] as const;
+  await Promise.all(sources.map(async ([keys, source]) => {
+    if (!keys.size) return;
+    const rows = await prisma.$queryRaw<Array<{ id: number; version: string | null }>>(Prisma.sql`
+      ${source} WHERE "acknowledgedAt" IS NULL AND id = ANY(${[...keys.keys()]}::int[])
+    `);
+    for (const row of rows) {
+      for (const key of keys.get(row.id) ?? []) {
+        // A merged follow alert can now refer to a different edit.
+        if (keys !== byPrefix.uaa || key.split(':')[2] === (row.version ?? 'n')) suppressed.delete(key);
+      }
+    }
+  }));
+  return suppressed;
 }
 
 /**
@@ -1259,10 +1236,10 @@ async function collectCandidates(
     SELECT pa.id, pa.metric::text AS metric, pa."newValue", pa."diffValue", pa."detectedAt",
            pw."userId", p."wikidotId" AS "pageWikidotId", p."currentUrl" AS "pageUrl",
            pv.title AS "pageTitle", pv."alternateTitle" AS "pageAlternateTitle"
-    FROM "PageMetricAlert" pa
+    FROM "PublicPageMetricAlert" pa
     JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
-    JOIN "Page" p ON p.id = pa."pageId"
-    LEFT JOIN "PageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
+    JOIN "PublicPage" p ON p.id = pa."pageId"
+    LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
     WHERE pw."userId" = ANY(${userIds}::int[])
       AND pa."detectedAt" > ${since}
       AND pa."acknowledgedAt" IS NULL
@@ -1297,9 +1274,9 @@ async function collectCandidates(
            pv.title AS "pageTitle", pv."alternateTitle" AS "pageAlternateTitle",
            ua."targetUserId" AS "targetUserId",
            tu."displayName" AS "targetName"
-    FROM "UserActivityAlert" ua
-    JOIN "Page" p ON p.id = ua."pageId"
-    LEFT JOIN "PageVersion" pv ON pv."pageId" = ua."pageId" AND pv."validTo" IS NULL
+    FROM "PublicUserActivityAlert" ua
+    JOIN "PublicPage" p ON p.id = ua."pageId"
+    LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = ua."pageId" AND pv."validTo" IS NULL
     LEFT JOIN "User" tu ON tu.id = ua."targetUserId"
     WHERE ua."followerId" = ANY(${userIds}::int[])
       AND ua."detectedAt" > ${since}
@@ -1326,7 +1303,7 @@ async function collectCandidates(
   const forumRows = await prisma.$queryRaw<Row[]>`
     SELECT fa.id, fa.type::text AS type, fa."detectedAt", fa."recipientUserId",
            fa."actorName", fa."postTitle", fa."postExcerpt", fa."threadId"
-    FROM "ForumInteractionAlert" fa
+    FROM "PublicForumInteractionAlert" fa
     WHERE fa."recipientUserId" = ANY(${userIds}::int[])
       AND fa."detectedAt" > ${since}
       AND fa."acknowledgedAt" IS NULL

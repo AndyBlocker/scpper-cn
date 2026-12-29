@@ -25,8 +25,8 @@ export function aggregateRouter(pool: Pool, _redis: RedisClientType | null) {
 
 			const sql = `
 				SELECT COUNT(*)::int AS _count
-				FROM "PageVersion" pv
-				JOIN "Page" p ON pv."pageId" = p.id
+				FROM "PublicPageVersion" pv
+				JOIN "PublicPage" p ON pv."pageId" = p.id
 				WHERE pv."validTo" IS NULL
 				  AND ($1::text IS NULL OR p."currentUrl" LIKE ($1::text || '%') ESCAPE '\')
 				  AND ($2::text IS NULL OR lower(pv.title) = $2::text)

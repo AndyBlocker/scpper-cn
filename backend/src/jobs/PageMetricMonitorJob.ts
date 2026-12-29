@@ -420,7 +420,7 @@ export class PageMetricMonitorJob {
           w."thresholdValue" AS "thresholdValue",
           pv."commentCount" AS "currentValue"
         FROM "PageMetricWatch" w
-        JOIN "PageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
+        JOIN "PublicPageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
         WHERE w.metric = 'COMMENT_COUNT'::"PageMetricType"
           AND w."source" = ${AUTO_WATCH_SOURCE}
           AND (w."mutedAt" IS NULL)
@@ -561,7 +561,7 @@ export class PageMetricMonitorJob {
           pv."voteCount" AS "currentValue",
           w."config" AS "config"
         FROM "PageMetricWatch" w
-        JOIN "PageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
+        JOIN "PublicPageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
         WHERE w.metric = 'VOTE_COUNT'::"PageMetricType"
           AND w."source" = ${AUTO_WATCH_SOURCE}
           AND (w."mutedAt" IS NULL)
@@ -743,6 +743,7 @@ export class PageMetricMonitorJob {
           pageId: true,
           userId: true,
           lastObserved: true,
+          updatedAt: true,
           config: true
         }
       });
@@ -754,21 +755,39 @@ export class PageMetricMonitorJob {
 
       const pageIdArray = Prisma.sql`ARRAY[${Prisma.join(pageIdChunk.map(id => Prisma.sql`${id}`))}]::int[]`;
 
+      // Read page visibility, policy changes and counts from the same snapshot.
+      // Only active rules define the baseline. An editor's first edit must
+      // not reintroduce an old, already-revoked user rule on a different page.
       const revisionRows = await this.prisma.$queryRaw<Array<{
         pageId: number;
         userId: number | null;
         count: number;
+        policyVersion: string;
       }>>(Prisma.sql`
-        SELECT pv."pageId" AS "pageId",
-               COALESCE(r."userId", ru.id) AS "userId",
-               COUNT(*)::int AS "count"
-        FROM "Revision" r
-        JOIN "PageVersion" pv ON pv.id = r."pageVersionId"
-        LEFT JOIN "User" ru ON ru."wikidotId" = r."wikidotId"
-        WHERE pv."pageId" = ANY(${pageIdArray})
-          AND pv."validTo" IS NULL
-          AND pv."isDeleted" = false
-        GROUP BY pv."pageId", COALESCE(r."userId", ru.id)
+        WITH pages AS (
+          SELECT id, "wikidotId" FROM "PublicPage" WHERE id = ANY(${pageIdArray})
+        ), policy AS (
+          SELECT p.id, m.id AS rule
+          FROM pages p JOIN "ContentModerationRule" m ON m."pageWikidotId" = p."wikidotId"
+          WHERE m.type = 'REVISION' AND m."revokedAt" IS NULL
+          UNION
+          SELECT p.id, m.id
+          FROM "ContentModerationRule" m
+          JOIN "User" u ON u."wikidotId" = m."userWikidotId"
+          JOIN "Revision" r ON r."userId" = u.id
+          JOIN "PageVersion" pv ON pv.id = r."pageVersionId"
+          JOIN pages p ON p.id = pv."pageId"
+          WHERE m.type = 'USER_REVISION' AND m."revokedAt" IS NULL
+        ), versions AS (
+          SELECT id, string_agg(rule::text, ',' ORDER BY rule) AS version FROM policy GROUP BY id
+        )
+        SELECT p.id AS "pageId", r."userId", COUNT(r.id)::int AS "count",
+               COALESCE(v.version, '') AS "policyVersion"
+        FROM pages p
+        LEFT JOIN versions v ON v.id = p.id
+        LEFT JOIN "PageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL AND NOT pv."isDeleted"
+        LEFT JOIN "PublicRevision" r ON r."pageVersionId" = pv.id
+        GROUP BY p.id, r."userId", v.version
       `);
 
       const attributionRows = await this.prisma.$queryRaw<Array<{ pageId: number; userId: number }>>(Prisma.sql`
@@ -785,13 +804,14 @@ export class PageMetricMonitorJob {
         SELECT DISTINCT pv."pageId" AS "pageId",
                a."userId" AS "userId"
         FROM effective_attributions a
-        JOIN "PageVersion" pv ON pv.id = a."pageVerId"
+        JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
         WHERE pv."pageId" = ANY(${pageIdArray})
           AND pv."validTo" IS NULL
           AND pv."isDeleted" = false
           AND a."userId" IS NOT NULL
       `);
 
+      const versions = new Map(revisionRows.map(row => [row.pageId, row.policyVersion]));
       const totalCounts = new Map<number, number>();
       const perPageUserCounts = new Map<number, Map<number | null, number>>();
       for (const row of revisionRows) {
@@ -815,9 +835,12 @@ export class PageMetricMonitorJob {
       }
 
       const alerts: Array<{ watchId: number; pageId: number; prevValue: number | null; newValue: number | null; diffValue: number | null }> = [];
-      const updates: Array<{ id: number; value: number }> = [];
+      const updates: Array<{ watch: typeof watches[number]; value: number; config?: Prisma.JsonObject }> = [];
 
       for (const watch of watches) {
+        const policyVersion = versions.get(watch.pageId);
+        if (policyVersion === undefined) continue; // hidden pages keep their last baseline
+        const config = isConfigObject(watch.config) ? watch.config : {};
         const filter = parseRevisionFilter(watch.config);
         const ignoreLinkedWikidotSelfRevision = parseIgnoreLinkedWikidotSelfRevision(watch.config);
         const total = totalCounts.get(watch.pageId) ?? 0;
@@ -844,8 +867,9 @@ export class PageMetricMonitorJob {
           relevant = Math.max(0, relevant - attributionCount);
         }
 
-        if (watch.lastObserved === null) {
-          updates.push({ id: watch.id, value: relevant });
+        const previousPolicy = typeof config.revisionPolicyVersion === 'string' ? config.revisionPolicyVersion : '';
+        if (watch.lastObserved === null || previousPolicy !== policyVersion) {
+          updates.push({ watch, value: relevant, config: { ...config, revisionPolicyVersion: policyVersion } });
           continue;
         }
 
@@ -862,7 +886,7 @@ export class PageMetricMonitorJob {
         }
 
         if (diff !== 0) {
-          updates.push({ id: watch.id, value: relevant });
+          updates.push({ watch, value: relevant });
         }
       }
 
@@ -927,10 +951,15 @@ export class PageMetricMonitorJob {
         Logger.info(`[metric-monitor] Created ${toCreate.length} and updated ${toUpdate.length} revision alerts.`);
       }
 
-      for (const update of updates) {
-        await this.prisma.pageMetricWatch.update({
-          where: { id: update.id },
-          data: { lastObserved: update.value }
+      for (const { watch, value, config } of updates) {
+        // A preference change clears lastObserved. Never replace that reset
+        // or its new filters with a baseline calculated from a stale snapshot.
+        await this.prisma.pageMetricWatch.updateMany({
+          where: {
+            id: watch.id, updatedAt: watch.updatedAt,
+            config: { equals: watch.config ?? Prisma.AnyNull }
+          },
+          data: { lastObserved: value, config }
         });
       }
     }

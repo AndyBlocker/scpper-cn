@@ -294,12 +294,12 @@ async function fetchCollectionItems(db: Queryable, collectionId: number) {
         p."wikidotId" AS "pageWikidotId",
         p."currentUrl" AS "pageCurrentUrl",
         p.url AS "pageSlug",
-        pv.title AS "pageTitle",
+        CASE WHEN p.id IS NULL THEN '该页面不可用' ELSE pv.title END AS "pageTitle",
         pv."alternateTitle" AS "pageAlternateTitle",
         pv.rating AS "pageRating"
       FROM "UserCollectionItem" i
-      JOIN "Page" p ON p.id = i."pageId"
-      LEFT JOIN "PageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL
+      LEFT JOIN "PublicPage" p ON p.id = i."pageId"
+      LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL
       WHERE i."collectionId" = $1
         AND (p."isDeleted" IS NULL OR p."isDeleted" = false)
       ORDER BY i.pinned DESC, i."order" ASC, i."createdAt" DESC
@@ -316,7 +316,7 @@ async function resolvePageId(db: Queryable, payload: any): Promise<number | null
   if (payload.pageId != null && Number.isFinite(Number(payload.pageId))) {
     const numeric = Number(payload.pageId);
     const { rows } = await db.query<{ id: number }>(
-      'SELECT id FROM "Page" WHERE id = $1 AND ("isDeleted" IS NULL OR "isDeleted" = false) LIMIT 1',
+      'SELECT id FROM "PublicPage" WHERE id = $1 AND ("isDeleted" IS NULL OR "isDeleted" = false) LIMIT 1',
       [numeric]
     );
     resolved = rows[0]?.id ?? null;
@@ -324,7 +324,7 @@ async function resolvePageId(db: Queryable, payload: any): Promise<number | null
   if (!resolved && payload.pageWikidotId != null && Number.isFinite(Number(payload.pageWikidotId))) {
     const wikidotId = Number(payload.pageWikidotId);
     const { rows } = await db.query<{ id: number }>(
-      'SELECT id FROM "Page" WHERE "wikidotId" = $1 AND ("isDeleted" IS NULL OR "isDeleted" = false) LIMIT 1',
+      'SELECT id FROM "PublicPage" WHERE "wikidotId" = $1 AND ("isDeleted" IS NULL OR "isDeleted" = false) LIMIT 1',
       [wikidotId]
     );
     resolved = rows[0]?.id ?? null;

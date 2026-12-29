@@ -32,6 +32,7 @@ function withThreadSourceUrl<T extends Record<string, any>>(thread: T): T & { so
 }
 
 function withPostSourceUrl<T extends Record<string, any>>(post: T): T & { sourceThreadUrl: string | null; sourcePostUrl: string | null } {
+  if (post.isHidden) return { ...post, sourceThreadUrl: null, sourcePostUrl: null };
   const sourceThreadUrl = buildThreadSourceUrl(post?.threadId);
   return {
     ...post,
@@ -77,9 +78,16 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
     try {
       const result = await cache.remember('forums:categories', 300, async () => {
         const { rows } = await readPool.query(`
-          SELECT id, title, description, "threadsCount", "postsCount",
-                 "lastSyncedAt", "createdAt"
-          FROM "ForumCategory"
+          SELECT c.id, c.title, c.description,
+                 GREATEST(0, c."threadsCount" - COALESCE(h.threads, 0))::int AS "threadsCount",
+                 GREATEST(0, c."postsCount" - COALESCE(h.posts, 0))::int AS "postsCount",
+                 c."lastSyncedAt", c."createdAt"
+          FROM "ForumCategory" c
+          LEFT JOIN (
+            SELECT t."categoryId", COUNT(*) AS threads, SUM(t."postCount") AS posts
+            FROM "HiddenForumThread" hidden JOIN "ForumThread" t ON t.id = hidden.id
+            WHERE NOT t."isDeleted" GROUP BY t."categoryId"
+          ) h ON h."categoryId" = c.id
           ORDER BY "postsCount" DESC
         `);
         return rows;
@@ -109,14 +117,14 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
           readPool.query(`
             SELECT id, title, description, "createdByName", "createdByWikidotId",
                    "createdAt", "postCount", "pageId", "isDeleted"
-            FROM "ForumThread"
+            FROM "PublicForumThread"
             WHERE "categoryId" = $1 AND "isDeleted" = false
             ORDER BY "createdAt" DESC NULLS LAST, id DESC
             LIMIT $2 OFFSET $3
           `, [categoryId, limit, offset]),
           readPool.query(`
             SELECT COUNT(*)::int AS total
-            FROM "ForumThread"
+            FROM "PublicForumThread"
             WHERE "categoryId" = $1 AND "isDeleted" = false
           `, [categoryId]),
           readPool.query(`
@@ -175,51 +183,43 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                    -- #117：authorExists 标记该 wikidotId 能否关联到本站用户，前端据此决定是否出链接。
                    COALESCE(u."displayName", t."createdByName") AS "authorDisplayName",
                    (u.id IS NOT NULL) AS "authorExists"
-            FROM "ForumThread" t
+            FROM "PublicForumThread" t
             LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
-            LEFT JOIN "Page" p ON p.id = t."pageId"
+            LEFT JOIN "PublicPage" p ON p.id = t."pageId"
             LEFT JOIN "User" u ON u."wikidotId" = t."createdByWikidotId"
             WHERE t.id = $1 AND t."isDeleted" = false
           `, [threadId]),
-          // floor：线程内全局楼层号（按时间序，#1=最早），用窗口函数对【整个线程】计算后再分页，
-          // 故跨页稳定、与树形 DFS 显示顺序解耦（修 #114 楼层错位）。
-          // parentCreatedByName/parentFloor：父帖快照，自连接同一 CTE 取得，使父帖即便在别的页
-          // 也能渲染"回复 @某人 #楼层"，不再静默丢失上下文（修 #114 跨页孤儿）。
-          // ordered 只携带【轻字段】(排名/父帖快照所需)对整线程算全局楼层 floor，自连接取父帖
-          // 快照后分页；正文 textHtml/title 等大字段只对分页后的 50 行 JOIN 回 ForumPost，避免
-          // 热门长帖每次翻页都物化全线程正文。
+          // Keep the original floor, paging and reply tree even for a moderated
+          // post. Authors and content (including cross-page parent names) may
+          // only be read from the filtered view, after limiting to this page.
           readPool.query(`
             WITH ordered AS (
-              SELECT id, "parentId", "createdByName", "createdAt",
+              SELECT id, "threadId", "parentId", "createdAt",
                      (ROW_NUMBER() OVER (ORDER BY "createdAt" ASC NULLS LAST, id ASC))::int AS floor
-              FROM "ForumPost"
+              FROM "ForumPostSlot"
               WHERE "threadId" = $1
-            ),
-            page AS (
-              SELECT o.id, o.floor,
-                     par."createdByName" AS "parentCreatedByName",
-                     par.floor AS "parentFloor"
+            ), page AS (
+              SELECT o.*, par.floor AS "parentFloor"
               FROM ordered o
               LEFT JOIN ordered par ON par.id = o."parentId"
               ORDER BY o."createdAt" ${order} NULLS LAST, o.id ${order}
               LIMIT $2 OFFSET $3
             )
-            SELECT fp.id, fp."threadId", fp."parentId", fp.title, fp."textHtml", fp."createdByName",
+            SELECT pg.id, pg."threadId", pg."parentId", pg.floor, pg."parentFloor",
+                   (fp.id IS NULL) AS "isHidden", fp.title, fp."textHtml", fp."createdByName",
                    fp."createdByWikidotId", fp."createdByType", fp."createdAt", fp."editedAt", fp."isDeleted",
-                   pg.floor,
-                   pg."parentCreatedByName",
-                   pg."parentFloor",
-                   -- #117/#118：每帖作者的当前显示名 + 是否可关联到本站用户。
+                   parent."createdByName" AS "parentCreatedByName",
                    COALESCE(u."displayName", fp."createdByName") AS "authorDisplayName",
                    (u.id IS NOT NULL) AS "authorExists"
             FROM page pg
-            JOIN "ForumPost" fp ON fp.id = pg.id
+            LEFT JOIN "PublicForumPost" fp ON fp.id = pg.id
+            LEFT JOIN "PublicForumPost" parent ON parent.id = fp."parentId" AND parent."threadId" = pg."threadId"
             LEFT JOIN "User" u ON u."wikidotId" = fp."createdByWikidotId"
-            ORDER BY fp."createdAt" ${order} NULLS LAST, fp.id ${order}
+            ORDER BY pg."createdAt" ${order} NULLS LAST, pg.id ${order}
           `, [threadId, limit, offset]),
           readPool.query(`
             SELECT COUNT(*)::int AS total
-            FROM "ForumPost"
+            FROM "ForumPostSlot"
             WHERE "threadId" = $1
           `, [threadId]),
         ]);
@@ -259,7 +259,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
       const result = await cache.remember(cacheKey, 120, async () => {
         // Find the page's internal ID + URL slug for fallback matching
         const pageResult = await readPool.query(
-          'SELECT id, "currentUrl", url FROM "Page" WHERE "wikidotId" = $1 LIMIT 1',
+          'SELECT id, "currentUrl", url FROM "PublicPage" WHERE "wikidotId" = $1 LIMIT 1',
           [wikidotId]
         );
 
@@ -279,13 +279,13 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT t.id, t.title, t."createdByName", t."createdByWikidotId", t."createdAt",
                    t."postCount", t."categoryId",
                    c.title AS "categoryTitle"
-            FROM "ForumThread" t
+            FROM "PublicForumThread" t
             LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
             WHERE t."isDeleted" = false
               AND (
                 t."pageId" = $1
                 OR (
-                  t."categoryId" = $2
+                  t."pageId" IS NULL AND t."categoryId" = $2
                   AND LOWER(BTRIM(t.title)) = ANY($3::text[])
                 )
               )
@@ -295,7 +295,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT t.id, t.title, t."createdByName", t."createdByWikidotId", t."createdAt",
                    t."postCount", t."categoryId",
                    c.title AS "categoryTitle"
-            FROM "ForumThread" t
+            FROM "PublicForumThread" t
             LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
             WHERE t."pageId" = $1 AND t."isDeleted" = false
             ORDER BY t."createdAt" DESC NULLS LAST, t.id DESC
@@ -317,11 +317,11 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
       const result = await cache.remember('forums:stats', 600, async () => {
         const [categoriesCount, threadsCount, postsCount, recentActivity] = await Promise.all([
           readPool.query('SELECT COUNT(*)::int AS count FROM "ForumCategory"'),
-          readPool.query('SELECT COUNT(*)::int AS count FROM "ForumThread" WHERE "isDeleted" = false'),
-          readPool.query('SELECT COUNT(*)::int AS count FROM "ForumPost" WHERE "isDeleted" = false'),
+          readPool.query('SELECT COUNT(*)::int AS count FROM "PublicForumThread" WHERE "isDeleted" = false'),
+          readPool.query('SELECT COUNT(*)::int AS count FROM "PublicForumPost" WHERE "isDeleted" = false'),
           readPool.query(`
             SELECT MAX("createdAt") AS "lastPostAt"
-            FROM "ForumPost"
+            FROM "PublicForumPost"
             WHERE "isDeleted" = false
           `),
         ]);
@@ -333,7 +333,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                  COUNT(*)::int AS "postCount",
                  (MAX(u.id) IS NOT NULL) AS "authorExists",
                  COALESCE(MAX(u."displayName"), p."createdByName") AS "displayName"
-          FROM "ForumPost" p
+          FROM "PublicForumPost" p
           LEFT JOIN "User" u ON u."wikidotId" = p."createdByWikidotId"
           WHERE p."isDeleted" = false AND p."createdByName" IS NOT NULL
           GROUP BY p."createdByName", p."createdByWikidotId"
@@ -367,7 +367,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
           SELECT t.id, t.title, t."createdByName", t."createdByWikidotId", t."createdAt",
                  t."postCount", t."categoryId",
                  c.title AS "categoryTitle"
-          FROM "ForumThread" t
+          FROM "PublicForumThread" t
           LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
           WHERE t."isDeleted" = false
           ORDER BY t."createdAt" DESC NULLS LAST, t.id DESC
@@ -399,8 +399,8 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                    p."threadId",
                    t.title AS "threadTitle", t."categoryId",
                    c.title AS "categoryTitle"
-            FROM "ForumPost" p
-            JOIN "ForumThread" t ON t.id = p."threadId"
+            FROM "PublicForumPost" p
+            JOIN "PublicForumThread" t ON t.id = p."threadId"
             LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
             WHERE p."isDeleted" = false AND t."isDeleted" = false
             ORDER BY p."createdAt" DESC NULLS LAST, p.id DESC
@@ -408,8 +408,8 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
           `, [limit, offset]),
           readPool.query(`
             SELECT COUNT(*)::int AS total
-            FROM "ForumPost" p
-            JOIN "ForumThread" t ON t.id = p."threadId"
+            FROM "PublicForumPost" p
+            JOIN "PublicForumThread" t ON t.id = p."threadId"
             WHERE p."isDeleted" = false AND t."isDeleted" = false
           `),
         ]);
@@ -445,7 +445,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
         const locationSql = `
           WITH target AS (
             SELECT id, "threadId"
-            FROM "ForumPost"
+            FROM "PublicForumPost"
             WHERE id = $1
           ),
           ranked AS (
@@ -455,7 +455,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
               ROW_NUMBER() OVER (
                 ORDER BY p."createdAt" ${order} NULLS LAST, p.id ${order}
               ) - 1 AS position
-            FROM "ForumPost" p
+            FROM "ForumPostSlot" p
             JOIN target t ON t."threadId" = p."threadId"
           )
           SELECT
@@ -513,8 +513,8 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                    p."createdAt", p."threadId",
                    t.title AS "threadTitle", t."categoryId",
                    c.title AS "categoryTitle"
-            FROM "ForumPost" p
-            JOIN "ForumThread" t ON t.id = p."threadId"
+            FROM "PublicForumPost" p
+            JOIN "PublicForumThread" t ON t.id = p."threadId"
             LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
             WHERE p."createdByWikidotId" = $1
               AND p."isDeleted" = false
@@ -524,8 +524,8 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
           `, [wikidotId, limit, offset]),
           readPool.query(`
             SELECT COUNT(*)::int AS total
-            FROM "ForumPost" p
-            JOIN "ForumThread" t ON t.id = p."threadId"
+            FROM "PublicForumPost" p
+            JOIN "PublicForumThread" t ON t.id = p."threadId"
             WHERE p."createdByWikidotId" = $1
               AND p."isDeleted" = false
               AND t."isDeleted" = false
@@ -566,8 +566,8 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
                  p."createdByWikidotId", p."createdAt", p."threadId",
                  t.title AS "threadTitle",
                  c.title AS "categoryTitle"
-          FROM "ForumPost" p
-          JOIN "ForumThread" t ON t.id = p."threadId"
+          FROM "PublicForumPost" p
+          JOIN "PublicForumThread" t ON t.id = p."threadId"
           LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
           WHERE p."isDeleted" = false
             AND t."isDeleted" = false
@@ -577,8 +577,8 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
         `, [searchPattern, limit, offset]),
         readPool.query(`
           SELECT COUNT(*)::int AS total
-          FROM "ForumPost" p
-          JOIN "ForumThread" t ON t.id = p."threadId"
+          FROM "PublicForumPost" p
+          JOIN "PublicForumThread" t ON t.id = p."threadId"
           WHERE p."isDeleted" = false
             AND t."isDeleted" = false
             AND (p."textHtml" ILIKE $1 OR p.title ILIKE $1 OR t.title ILIKE $1)

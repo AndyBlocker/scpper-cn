@@ -69,7 +69,7 @@ class MockStore {
 
   private async queryRaw(strings: TemplateStringsArray | Sql): Promise<unknown[]> {
     const text = 'text' in strings ? strings.text : strings.join('?');
-    if (text.includes('FROM "Revision" r')) return [];
+    if (text.includes('FROM "PublicRevision" r')) return [];
     if (text.includes('AS "previousPvId"')) {
       return this.pairs ?? [{ pvId: this.currentPvId, pageId: 1, previousPvId: this.previousPvId, pvValidFrom: this.versionDates.get(this.currentPvId) ?? new Date('2026-01-01') }];
     }
@@ -358,6 +358,8 @@ async function withTestDatabase(run: (client: Client, job: InstanceType<typeof U
       CREATE TEMP TABLE "Attribution" (id int PRIMARY KEY, "pageVerId" int, "userId" int, type text);
       CREATE TEMP TABLE "Revision" (id int, "pageVersionId" int, "userId" int, timestamp timestamp);
       CREATE TEMP TABLE "UserFollow" (id int, "followerId" int, "targetUserId" int, "createdAt" timestamp);
+      CREATE TEMP VIEW "PublicPageVersion" AS SELECT * FROM "PageVersion";
+      CREATE TEMP VIEW "PublicRevision" AS SELECT * FROM "Revision";
       CREATE TEMP TABLE "UserActivityAlert" (
         id serial PRIMARY KEY, "followId" int, "followerId" int, "targetUserId" int, "pageId" int,
         type text, "attributionId" int, "pageVersionId" int, "revisionId" int,

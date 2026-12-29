@@ -7,6 +7,7 @@
     "dev": "node ../scripts/service-runner.mjs frontend dev",
     "build": "node ../scripts/service-runner.mjs frontend build",
     "start": "node ../scripts/service-runner.mjs frontend start",
+    "test:admin": "node tests/admin.smoke.cjs",
     "test:account": "node tests/account-refactor.smoke.cjs",
     "test:auth-race": "node tests/auth-session-race.cjs",
     "test:expected-user": "node --experimental-strip-types --test tests/expected-user-private-read.test.mjs",

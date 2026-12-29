@@ -40,13 +40,13 @@ describe('/pages/:wikidotId/attributions —— 已删除页面的归属版本�
       const text = String(sql);
       const args = Array.isArray(params) ? params : [];
 
-      if (text.includes('FROM "Page" WHERE "wikidotId"')) {
+      if (text.includes('FROM "PublicPage" WHERE "wikidotId"')) {
         return { rows: [{ id: PAGE_ID }] };
       }
-      if (text.includes('FROM "PageVersion"') && text.includes('"validTo" IS NULL')) {
+      if (text.includes('FROM "PublicPageVersion"') && text.includes('"validTo" IS NULL')) {
         return { rows: [{ id: TOMBSTONE_VER, isDeleted: true }] };
       }
-      if (text.includes('FROM "PageVersion"') && text.includes('"isDeleted" = false')) {
+      if (text.includes('FROM "PublicPageVersion"') && text.includes('"isDeleted" = false')) {
         return { rows: [{ id: LIVE_VER, isDeleted: false }] };
       }
       // 快路径：SQL 里是 CASE WHEN EXISTS($1) THEN $1 WHEN EXISTS($2) THEN $2。
@@ -115,11 +115,11 @@ describe('/pages/:wikidotId/attributions —— 已删除页面的归属版本�
       const text = String(sql);
       const args = Array.isArray(params) ? params : [];
 
-      if (text.includes('FROM "Page" WHERE "wikidotId"')) return { rows: [{ id: PAGE_ID }] };
-      if (text.includes('FROM "PageVersion"') && text.includes('"validTo" IS NULL')) {
+      if (text.includes('FROM "PublicPage" WHERE "wikidotId"')) return { rows: [{ id: PAGE_ID }] };
+      if (text.includes('FROM "PublicPageVersion"') && text.includes('"validTo" IS NULL')) {
         return { rows: [{ id: TOMBSTONE_VER, isDeleted: true }] };
       }
-      if (text.includes('FROM "PageVersion"') && text.includes('"isDeleted" = false')) {
+      if (text.includes('FROM "PublicPageVersion"') && text.includes('"isDeleted" = false')) {
         return { rows: [{ id: LIVE_VER, isDeleted: false }] };
       }
       if (text.includes('WHEN EXISTS') && text.includes('"pageVerId" = $1::int')) {
@@ -130,7 +130,7 @@ describe('/pages/:wikidotId/attributions —— 已删除页面的归属版本�
         return { rows: args[0] === ORPHAN_VER ? [ATTRIBUTION_ROW] : [] };
       }
       // 任何为了找归属而扫 PageVersion 的查询都不该出现
-      if (text.includes('FROM "PageVersion" pv') && text.includes('EXISTS (SELECT 1 FROM "Attribution"')) {
+      if (text.includes('FROM "PublicPageVersion" pv') && text.includes('EXISTS (SELECT 1 FROM "Attribution"')) {
         extraQueries.push(text);
         return { rows: [{ id: ORPHAN_VER }] };
       }

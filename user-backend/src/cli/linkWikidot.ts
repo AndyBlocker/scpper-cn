@@ -2,7 +2,13 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { invalidateAuthCache } from '../middleware/requireAuth.js';
 
-interface LinkArgs {
+interface BindingExpectation {
+  expectedAccountId?: string;
+  expectedLinkedId?: number | null;
+}
+
+interface LinkArgs extends BindingExpectation {
+  expectedOwnerId?: string | null;
   email: string;
   wikidotId: number;
   force?: boolean;
@@ -19,7 +25,7 @@ interface LinkResult {
   previousLinkedWikidotId?: number | null;
 }
 
-interface UnlinkArgs {
+interface UnlinkArgs extends BindingExpectation {
   email?: string;
   wikidotId?: number;
 }
@@ -175,6 +181,15 @@ async function pinIdentitySnapshots(
   }
 }
 
+// Cover the time between UI confirmation and the pre-pin read. The transaction
+// also checks the resulting snapshots after pinning.
+function assertReviewedBinding(account: AccountIdentitySnapshot, args: BindingExpectation) {
+  if ((args.expectedAccountId !== undefined && args.expectedAccountId !== account.id)
+    || (args.expectedLinkedId !== undefined && args.expectedLinkedId !== account.linkedWikidotId)) {
+    throw new Error('账号绑定已变化，请刷新账号列表后重新核对');
+  }
+}
+
 export async function linkWikidotUser(args: LinkArgs): Promise<LinkResult> {
   const email = args.email.trim().toLowerCase();
   const wikidotId = args.wikidotId;
@@ -192,6 +207,7 @@ export async function linkWikidotUser(args: LinkArgs): Promise<LinkResult> {
   if (!accountSnapshot) {
     throw new Error(`未找到邮箱为 ${email} 的用户账号`);
   }
+  assertReviewedBinding(accountSnapshot, args);
   if (
     accountSnapshot.linkedWikidotId
     && accountSnapshot.linkedWikidotId !== wikidotId
@@ -202,6 +218,9 @@ export async function linkWikidotUser(args: LinkArgs): Promise<LinkResult> {
   const existingSnapshot = await prisma.userAccount.findUnique({
     where: { linkedWikidotId: wikidotId }
   });
+  if (args.expectedOwnerId !== undefined && args.expectedOwnerId !== (existingSnapshot?.id ?? null)) {
+    throw new Error('目标身份的持有人已变化，请重新查找');
+  }
   if (
     existingSnapshot
     && existingSnapshot.id !== accountSnapshot.id
@@ -327,6 +346,7 @@ export async function unlinkWikidotUser(args: UnlinkArgs): Promise<UnlinkResult>
     }
     throw new Error(`wikidotId=${wikidotId} 未绑定任何账号`);
   }
+  assertReviewedBinding(accountSnapshot, args);
   if (!accountSnapshot.linkedWikidotId) {
     throw new Error(`账号 ${accountSnapshot.email} 未绑定 wikidotId，无法解绑`);
   }

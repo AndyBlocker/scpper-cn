@@ -688,8 +688,10 @@ export function registerTradeRoutes(router: Router) {
         return res.json({ ok: true, enabled: h.FEATURE_FLAGS.buyRequest, pages: [], total: 0, query: q });
       }
 
-      const authorMatchedCardIds = await h.findCardIdsByAuthorKeyword(q);
+      const [visibility, authorMatchedCardIds] = await Promise.all([h.publicCardFilter(), h.findCardIdsByAuthorKeyword(q)]);
+      if (!visibility) return res.status(503).json({ error: '卡片目录暂时不可用' });
       const where: Prisma.GachaCardDefinitionWhereInput = {
+        ...visibility,
         poolId: { in: pools.map((p) => p.id) },
         OR: [
           { title: { contains: q, mode: 'insensitive' } },
@@ -755,8 +757,10 @@ export function registerTradeRoutes(router: Router) {
       if (pools.length === 0) {
         return res.json({ ok: true, enabled: h.FEATURE_FLAGS.buyRequest, pages: [] });
       }
+      const visibility = await h.publicCardFilter();
+      if (!visibility) return res.status(503).json({ error: '卡片目录暂时不可用' });
       const cards = await prisma.gachaCardDefinition.findMany({
-        where: { poolId: { in: pools.map((p) => p.id) } },
+        where: { ...visibility, poolId: { in: pools.map((p) => p.id) } },
         select: { id: true, title: true, rarity: true, imageUrl: true, tags: true, wikidotId: true, pageId: true, poolId: true, weight: true },
         orderBy: [{ rarity: 'asc' }, { title: 'asc' }]
       });

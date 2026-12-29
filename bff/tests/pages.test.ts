@@ -2,6 +2,11 @@ import request from 'supertest';
 import { createServer } from '../src/start';
 const queryMock = jest.fn();
 
+// This suite mocks route-specific queries. Policy and cache epochs use separate integration tests.
+jest.mock('../src/web/utils/contentVisibility', () => ({
+  contentVisibility: () => (_req: unknown, _res: unknown, next: () => void) => next()
+}));
+
 jest.mock('pg', () => ({
   Pool: jest.fn().mockImplementation(() => ({
     query: queryMock
@@ -71,10 +76,10 @@ describe('Pages routes', () => {
       if (sql.includes('"PageVersionImage"')) {
         return Promise.resolve({ rows: [] });
       }
-      if (sql.includes('FROM "PageVersion" pv') && sql.includes('ORDER BY pv."validTo" IS NULL')) {
+      if (sql.includes('FROM "PublicPageVersion" pv') && sql.includes('ORDER BY pv."validTo" IS NULL')) {
         return Promise.resolve({ rows: [deletedRow] });
       }
-      if (sql.includes('FROM "PageVersion"') && sql.includes('"isDeleted" = false') && !sql.includes('JOIN')) {
+      if (sql.includes('FROM "PublicPageVersion"') && sql.includes('"isDeleted" = false') && !sql.includes('JOIN')) {
         return Promise.resolve({ rows: [fallbackRow] });
       }
       return Promise.resolve({ rows: [] });
@@ -94,10 +99,10 @@ describe('Pages routes', () => {
 
   test('GET /pages/:wikidotId/references returns parsed references', async () => {
     queryMock.mockImplementation((sql: string) => {
-      if (sql.includes('FROM "Page" WHERE "wikidotId" = $1')) {
+      if (sql.includes('FROM "PublicPage" WHERE "wikidotId" = $1')) {
         return Promise.resolve({ rows: [{ id: 77 }] });
       }
-      if (sql.includes('FROM "PageVersion"') && sql.includes('"validTo" IS NULL')) {
+      if (sql.includes('FROM "PublicPageVersion"') && sql.includes('"validTo" IS NULL')) {
         return Promise.resolve({ rows: [{ id: 501, isDeleted: false }] });
       }
       if (sql.includes('FROM "PageReference"')) {

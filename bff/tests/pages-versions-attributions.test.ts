@@ -9,11 +9,11 @@ describe('/pages versions + version attributions', () => {
     const queryMock = jest.fn(async (sql: string, params?: any[]) => {
       capturedSql.push(String(sql));
       // versions list
-      if (String(sql).includes('FROM "PageVersion" pv') && String(sql).includes('ORDER BY pv.id DESC') && Array.isArray(params) && params.length === 3) {
+      if (String(sql).includes('FROM "PublicHistoryVersion" pv') && String(sql).includes('ORDER BY pv.id DESC') && Array.isArray(params) && params.length === 3) {
         return { rows: [] };
       }
       // version ownership check
-      if (String(sql).includes('SELECT 1 FROM "PageVersion" pv') && Array.isArray(params) && params.length === 2) {
+      if (String(sql).includes('SELECT 1 FROM "PublicHistoryVersion" pv') && Array.isArray(params) && params.length === 2) {
         return { rowCount: 1, rows: [{ '?column?': 1 }] } as any;
       }
       // version attributions
@@ -35,7 +35,7 @@ describe('/pages versions + version attributions', () => {
   test('versions endpoint selects validFrom, validTo and aggregates attributions', async () => {
     const { app, capturedSql } = createApp();
     await request(app).get('/pages/508551024/versions?limit=5').expect(200);
-    const call = capturedSql.find((s) => s.includes('SELECT') && s.includes('FROM "PageVersion" pv') && s.includes('ORDER BY pv.id DESC'));
+    const call = capturedSql.find((s) => s.includes('SELECT') && s.includes('FROM "PublicHistoryVersion" pv') && s.includes('ORDER BY pv.id DESC'));
     expect(call).toBeTruthy();
     expect(call!).toContain('pv."validFrom"');
     expect(call!).toContain('pv."validTo"');

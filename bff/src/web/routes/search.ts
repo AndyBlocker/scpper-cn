@@ -455,8 +455,8 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
               pv."validFrom",
               ps."wilson95",
               ps."controversy"
-            FROM "PageVersion" pv
-            JOIN "Page" p ON pv."pageId" = p.id
+            FROM "PublicPageVersion" pv
+            JOIN "PublicPage" p ON pv."pageId" = p.id
             LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
             WHERE pv."validTo" IS NULL
               AND pv."isDeleted" = false
@@ -497,12 +497,12 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
               pv."validFrom",
               ps."wilson95",
               ps."controversy"
-            FROM "PageVersion" pv
-            JOIN "Page" p ON pv."pageId" = p.id
+            FROM "PublicPageVersion" pv
+            JOIN "PublicPage" p ON pv."pageId" = p.id
             LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
             LEFT JOIN LATERAL (
               SELECT id, rating, "voteCount", "commentCount", tags
-              FROM "PageVersion" pv_prev
+              FROM "PublicPageVersion" pv_prev
               WHERE pv_prev."pageId" = pv."pageId"
                 AND pv_prev."isDeleted" = false
               ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -584,8 +584,8 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
       const buildTotalSql = () => {
         const activeCountSql = `
           SELECT COUNT(*) AS cnt
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           WHERE pv."validTo" IS NULL
             AND pv."isDeleted" = false
@@ -608,12 +608,12 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
         `;
         const deletedCountSql = `
           SELECT COUNT(*) AS cnt
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           LEFT JOIN LATERAL (
             SELECT id, rating, "voteCount", "commentCount", tags
-            FROM "PageVersion" pv_prev
+            FROM "PublicPageVersion" pv_prev
             WHERE pv_prev."pageId" = pv."pageId"
               AND pv_prev."isDeleted" = false
             ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -687,7 +687,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           const snippetSql = `
               SELECT pv."pageId" AS "pageId",
                      SUBSTRING(COALESCE(pv."search_text", '') FOR 2000) AS "textSnippet"
-              FROM "PageVersion" pv
+              FROM "PublicPageVersion" pv
               WHERE pv."validTo" IS NULL
                 AND pv."pageId" = ANY($1::int[])
                 ${deletedFilterClause}
@@ -749,12 +749,12 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           ps."wilson95",
           ps."controversy",
           LEFT(COALESCE(pv."search_text", ''), 2048) AS search_preview
-        FROM "PageVersion" pv
-        JOIN "Page" p ON pv."pageId" = p.id
+        FROM "PublicPageVersion" pv
+        JOIN "PublicPage" p ON pv."pageId" = p.id
         LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
         LEFT JOIN LATERAL (
           SELECT id, rating, "voteCount", "commentCount", tags
-          FROM "PageVersion" pv_prev
+          FROM "PublicPageVersion" pv_prev
           WHERE pv_prev."pageId" = pv."pageId"
             AND pv_prev."isDeleted" = false
           ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -799,12 +799,12 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
 
       const regexTotalSql = wantTotal ? `
         SELECT COUNT(DISTINCT pv.id) AS total
-        FROM "PageVersion" pv
-        JOIN "Page" p ON pv."pageId" = p.id
+        FROM "PublicPageVersion" pv
+        JOIN "PublicPage" p ON pv."pageId" = p.id
         LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
         LEFT JOIN LATERAL (
           SELECT id, rating, "voteCount", "commentCount", tags
-          FROM "PageVersion" pv_prev
+          FROM "PublicPageVersion" pv_prev
           WHERE pv_prev."pageId" = pv."pageId"
             AND pv_prev."isDeleted" = false
           ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -901,7 +901,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
                  FROM regexp_matches(pv."search_text", $1, 'i') AS m LIMIT 1),
                 LEFT(COALESCE(pv."search_text", ''), 300)
               ) AS context
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             WHERE pv.id = ANY($2::int[])
           `;
           const { rows: snippetRows } = await db.query(regexSnippetSql, [trimmedQuery, snippetIds]);
@@ -930,6 +930,8 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
     const titleMatchSql = 'pv.title &@~ pgroonga_query_escape($1)';
     const altTitleMatchSql = 'pv."alternateTitle" &@~ pgroonga_query_escape($1)';
     const textMatchSql = 'pv."search_text" &@~ pgroonga_query_escape($1)';
+    // PGroonga needs physical tableoid/ctid. These three hit scans apply the same
+    // page exclusion as PublicPageVersion before sorting and limiting candidates.
     const scoreExprSql = 'pgroonga_score(pv.tableoid, pv.ctid) AS score';
     const eTitleMatchSql = 'e.title &@~ pgroonga_query_escape($1)';
     const eAltMatchSql = 'e."alternateTitle" &@~ pgroonga_query_escape($1)';
@@ -962,8 +964,8 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
                  1.0 AS weight,
                  NULL::double precision AS score,
                  'url'::text AS source
-          FROM "Page" p
-          JOIN "PageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL
+          FROM "PublicPage" p
+          JOIN "PublicPageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL
           WHERE $1::text IS NOT NULL
             AND ${urlMatchSql}
             ${cteFiltersWithDate}
@@ -976,6 +978,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
                  'title'::text AS source
           FROM "PageVersion" pv
           WHERE pv."validTo" IS NULL
+            AND pv."pageId" NOT IN (SELECT id FROM "HiddenPage")
             AND ${titleMatchSql}
             ${cteFilters}
           ORDER BY score DESC
@@ -988,6 +991,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
                  'alternate'::text AS source
           FROM "PageVersion" pv
           WHERE pv."validTo" IS NULL
+            AND pv."pageId" NOT IN (SELECT id FROM "HiddenPage")
             AND pv."alternateTitle" IS NOT NULL
             AND ${altTitleMatchSql}
             ${cteFilters}
@@ -1001,6 +1005,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
                  'text'::text AS source
           FROM "PageVersion" pv
           WHERE pv."validTo" IS NULL
+            AND pv."pageId" NOT IN (SELECT id FROM "HiddenPage")
             AND pv."search_text" <> ''
             AND ${textMatchSql}
             ${cteFilters}
@@ -1053,9 +1058,9 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
             ps."controversy",
             LEFT(COALESCE(pv."search_text", ''), 2048) AS search_preview,
             sc.weight, sc.score, sc.has_url, sc.has_title, sc.has_alt, sc.has_text
-          FROM "PageVersion" pv
+          FROM "PublicPageVersion" pv
           JOIN scored sc ON sc.pv_id = pv.id
-          JOIN "Page" p ON pv."pageId" = p.id
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           WHERE pv."validTo" IS NULL
             AND ($11::float IS NULL OR ps."wilson95" >= $11)
@@ -1088,13 +1093,13 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
             ps."controversy",
             LEFT(COALESCE(pv."search_text", ''), 2048) AS search_preview,
             sc.weight, sc.score, sc.has_url, sc.has_title, sc.has_alt, sc.has_text
-          FROM "PageVersion" pv
+          FROM "PublicPageVersion" pv
           JOIN scored sc ON sc.pv_id = pv.id
-          JOIN "Page" p ON pv."pageId" = p.id
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           LEFT JOIN LATERAL (
             SELECT id, rating, "voteCount", "commentCount", tags
-            FROM "PageVersion" pv_prev
+            FROM "PublicPageVersion" pv_prev
             WHERE pv_prev."pageId" = pv."pageId"
               AND pv_prev."isDeleted" = false
             ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -1194,21 +1199,21 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
     // exclude 模式下跳过 LATERAL 子查询（所有候选均为非删除页面）。
     const totalMatchesCte = `
         WITH url_matches AS (
-          SELECT pv.id AS pv_id FROM "Page" p
-          JOIN "PageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL
+          SELECT pv.id AS pv_id FROM "PublicPage" p
+          JOIN "PublicPageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL
           WHERE ${urlMatchSql}
         ),
         title_matches AS (
-          SELECT pv.id AS pv_id FROM "PageVersion" pv
+          SELECT pv.id AS pv_id FROM "PublicPageVersion" pv
           WHERE pv."validTo" IS NULL AND ${titleMatchSql}
         ),
         alternate_matches AS (
-          SELECT pv.id AS pv_id FROM "PageVersion" pv
+          SELECT pv.id AS pv_id FROM "PublicPageVersion" pv
           WHERE pv."validTo" IS NULL AND pv."alternateTitle" IS NOT NULL
             AND ${altTitleMatchSql}
         ),
         text_matches AS (
-          SELECT pv.id AS pv_id FROM "PageVersion" pv
+          SELECT pv.id AS pv_id FROM "PublicPageVersion" pv
           WHERE pv."validTo" IS NULL AND pv."search_text" <> ''
             AND ${textMatchSql}
         ),
@@ -1228,9 +1233,9 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
         ? `${totalMatchesCte},
         filtered AS (
           SELECT pv.id
-          FROM "PageVersion" pv
+          FROM "PublicPageVersion" pv
           JOIN all_matches m ON m.pv_id = pv.id
-          JOIN "Page" p ON pv."pageId" = p.id
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           WHERE pv."validTo" IS NULL
             AND pv."isDeleted" = false
@@ -1257,13 +1262,13 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
         : `${totalMatchesCte},
         filtered AS (
           SELECT pv.id
-          FROM "PageVersion" pv
+          FROM "PublicPageVersion" pv
           JOIN all_matches m ON m.pv_id = pv.id
-          JOIN "Page" p ON pv."pageId" = p.id
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
           LEFT JOIN LATERAL (
             SELECT id, rating, "voteCount", "commentCount", tags
-            FROM "PageVersion" pv_prev
+            FROM "PublicPageVersion" pv_prev
             WHERE pv_prev."pageId" = pv."pageId"
               AND pv_prev."isDeleted" = false
             ORDER BY pv_prev."validTo" DESC NULLS LAST, pv_prev.id DESC
@@ -1362,7 +1367,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
         const snippetSql = `
             SELECT pv.id,
                    array_to_string(pgroonga_snippet_html(pv."search_text", kw.keywords, 200), ' ') AS snippet
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             LEFT JOIN LATERAL (
               SELECT pgroonga_query_extract_keywords(pgroonga_query_escape($1)) AS keywords
             ) kw ON TRUE
@@ -2016,7 +2021,7 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
           SELECT tag,
                  COUNT(*)::int AS usage_count,
                  COUNT(DISTINCT pv."pageId")::int AS page_count
-          FROM "PageVersion" pv
+          FROM "PublicPageVersion" pv
           CROSS JOIN LATERAL UNNEST(pv.tags) AS t(tag)
           WHERE pv."validTo" IS NULL
           GROUP BY tag
@@ -2102,8 +2107,8 @@ export function searchRouter(pool: Pool, redis: RedisClientType | null) {
       const whereClause = conditions.join(' AND ');
 
       const baseFrom = `
-        FROM "ForumPost" p
-        JOIN "ForumThread" t ON t.id = p."threadId"
+        FROM "PublicForumPost" p
+        JOIN "PublicForumThread" t ON t.id = p."threadId"
         LEFT JOIN "ForumCategory" c ON c.id = t."categoryId"
         WHERE ${whereClause}
       `;

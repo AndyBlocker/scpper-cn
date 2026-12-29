@@ -262,7 +262,7 @@ export function statsRouter(pool: Pool, redis: RedisClientType | null) {
 				lastUpdated: string | Date;
 			}>;
 
-			// 2) Load all used SCP-CN numbers
+			// Occupancy includes moderated live articles. Only free numbers leave this handler.
 			const usedSql = `
 				SELECT p."currentUrl" AS url
 				FROM "Page" p
@@ -435,13 +435,13 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			if (wikidotIdInt === null) return res.status(400).json({ error: 'invalid_wikidotId' });
 			const cacheKey = `stats:pages:${wikidotIdInt}`;
 			const result = await cache.remember(cacheKey, 180, async () => {
-				const pageRes = await readPool.query('SELECT id FROM "Page" WHERE "wikidotId" = $1::int LIMIT 1', [wikidotIdInt]);
+				const pageRes = await readPool.query('SELECT id FROM "PublicPage" WHERE "wikidotId" = $1::int LIMIT 1', [wikidotIdInt]);
 				if (pageRes.rows.length === 0) return null;
 				const pageId = pageRes.rows[0].id;
 
 				const currentRes = await readPool.query(
 					`SELECT id, "isDeleted"
-					   FROM "PageVersion"
+					   FROM "PublicPageVersion"
 					  WHERE "pageId" = $1 AND "validTo" IS NULL
 					  ORDER BY id DESC
 					  LIMIT 1`,
@@ -453,7 +453,7 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 				if (!targetId || currentDeleted) {
 					const fallbackRes = await readPool.query(
 						`SELECT id
-						   FROM "PageVersion"
+						   FROM "PublicPageVersion"
 						  WHERE "pageId" = $1 AND "isDeleted" = false
 						  ORDER BY "validFrom" DESC NULLS LAST, id DESC
 						  LIMIT 1`,
@@ -514,7 +514,7 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const wikidotIdInt = parsePositiveInt(wikidotId);
 			if (wikidotIdInt === null) return res.status(400).json({ error: 'invalid_wikidotId' });
 			const { startDate, endDate, limit = '100', offset = '0' } = req.query as Record<string, string>;
-			const pageRes = await readPool.query('SELECT id FROM "Page" WHERE "wikidotId" = $1::int LIMIT 1', [wikidotIdInt]);
+			const pageRes = await readPool.query('SELECT id FROM "PublicPage" WHERE "wikidotId" = $1::int LIMIT 1', [wikidotIdInt]);
 			if (pageRes.rows.length === 0) return res.status(404).json({ error: 'not_found' });
 			const pageId = pageRes.rows[0].id;
 			const sql = `
@@ -558,7 +558,7 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 						v.direction,
 						v.id
 					FROM "Vote" v
-					JOIN "PageVersion" pv ON pv.id = v."pageVersionId"
+					JOIN "PublicPageVersion" pv ON pv.id = v."pageVersionId"
 					WHERE v."userId" = $1::int
 						AND ($2::date IS NULL OR v."timestamp" >= $2::date::timestamp)
 						AND ($3::date IS NULL OR v."timestamp" < ($3::date + INTERVAL '1 day')::timestamp)
@@ -592,8 +592,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 								PARTITION BY pv."pageId", COALESCE(r."wikidotId", r.id)
 							ORDER BY r."timestamp" DESC, r.id DESC
 						) AS row_num
-					FROM "Revision" r
-					JOIN "PageVersion" pv ON pv.id = r."pageVersionId"
+					FROM "PublicRevision" r
+					JOIN "PublicPageVersion" pv ON pv.id = r."pageVersionId"
 					WHERE r."userId" = $1::int
 					  AND ($2::date IS NULL OR date(r."timestamp") >= $2::date)
 					  AND ($3::date IS NULL OR date(r."timestamp") <= $3::date)
@@ -677,7 +677,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT "statType", name, "entityId", "entityType", score, period, metadata, "calculatedAt"
 				FROM "TrendingStats"
-				WHERE ($1::text IS NULL OR "statType" = $1::text)
+				WHERE ("entityType" IS DISTINCT FROM 'page' OR "entityId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ($1::text IS NULL OR "statType" = $1::text)
 				  AND ($2::text IS NULL OR period = $2::text)
 				ORDER BY score DESC
 				LIMIT $3::int OFFSET $4::int
@@ -715,7 +716,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, category, type, title, description, value, metadata, "pageId", "userId", "dateContext" AS date, "tagContext" AS tag, rank, "calculatedAt", "isActive"
 				FROM "InterestingFacts"
-				WHERE ($1::text IS NULL OR category = $1::text)
+				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ($1::text IS NULL OR category = $1::text)
 				  AND ($2::text IS NULL OR type = $2::text)
 				  AND ($3::int IS NULL OR "pageId" = $3::int)
 				  AND ($4::int IS NULL OR "userId" = $4::int)
@@ -738,7 +740,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, period, "periodValue", "milestoneType", "pageId", "pageTitle", "pageRating", "pageCreatedAt", "calculatedAt"
 				FROM "TimeMilestones"
-				WHERE ($1::text IS NULL OR period = $1::text)
+				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ($1::text IS NULL OR period = $1::text)
 				  AND ($2::text IS NULL OR "periodValue" = $2::text)
 				  AND ($3::text IS NULL OR "milestoneType" = $3::text)
 				  AND ($4::int IS NULL OR "pageId" = $4::int)
@@ -759,7 +762,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, tag, "recordType", "pageId", "userId", value, metadata, "calculatedAt"
 				FROM "TagRecords"
-				WHERE ($1::text IS NULL OR tag = $1::text)
+				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ($1::text IS NULL OR tag = $1::text)
 				  AND ($2::text IS NULL OR "recordType" = $2::text)
 				  AND ($3::int IS NULL OR "pageId" = $3::int)
 				  AND ($4::int IS NULL OR "userId" = $4::int)
@@ -780,7 +784,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, "recordType", "pageId", "pageTitle", "sourceLength", "contentLength", complexity, "calculatedAt"
 				FROM "ContentRecords"
-				WHERE ($1::text IS NULL OR "recordType" = $1::text)
+				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ($1::text IS NULL OR "recordType" = $1::text)
 				  AND ($2::int IS NULL OR "pageId" = $2::int)
 				ORDER BY "calculatedAt" DESC
 				LIMIT $3::int OFFSET $4::int
@@ -799,7 +804,8 @@ export function extendStatsRouter(pool: Pool, redis: RedisClientType | null) {
 			const sql = `
 				SELECT id, "recordType", timeframe, "pageId", "pageTitle", rating, "voteCount", controversy, wilson95, value, "achievedAt", "calculatedAt"
 				FROM "RatingRecords"
-				WHERE ($1::text IS NULL OR "recordType" = $1::text)
+				WHERE ("pageId" IS NULL OR "pageId" NOT IN (SELECT id FROM "HiddenPage"))
+				  AND ($1::text IS NULL OR "recordType" = $1::text)
 				  AND ($2::text IS NULL OR timeframe = $2::text)
 				  AND ($3::int IS NULL OR "pageId" = $3::int)
 				ORDER BY COALESCE("achievedAt", "calculatedAt") DESC

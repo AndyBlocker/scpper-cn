@@ -51,8 +51,8 @@ export function pageImagesRouter(pool: Pool) {
           COALESCE(attrs.authors, '[]'::json) AS authors
         FROM "PageVersionImage" pvi
         JOIN "ImageAsset" ia ON ia.id = pvi."imageAssetId"
-        JOIN "PageVersion" pv ON pv.id = pvi."pageVersionId"
-        JOIN "Page" p ON p.id = pv."pageId"
+        JOIN "PublicPageVersion" pv ON pv.id = pvi."pageVersionId"
+        JOIN "PublicPage" p ON p.id = pv."pageId"
         LEFT JOIN LATERAL (
           SELECT COALESCE(
             JSON_AGG(
@@ -144,6 +144,11 @@ export function pageImagesRouter(pool: Pool) {
           "updatedAt"
         FROM "ImageAsset"
         WHERE id = $1::int AND "status" = 'READY'
+          AND EXISTS (
+            SELECT 1 FROM "PageVersionImage" pvi
+            JOIN "PublicPageVersion" pv ON pv.id = pvi."pageVersionId"
+            WHERE pvi."imageAssetId" = $1::int
+          )
         LIMIT 1
       `;
 

@@ -1,4 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RedisClientType } from 'redis';
+
+export const cacheScope = new AsyncLocalStorage<string>();
 
 type Loader<T> = () => Promise<T>;
 
@@ -79,6 +82,7 @@ type CreateCacheOptions = {
 
 export function createCache(redis: RedisClientType | null, prefix?: string, options?: CreateCacheOptions): CacheHandle;
 export function createCache(redis: RedisClientType | null, prefix = DEFAULT_PREFIX, options: CreateCacheOptions = {}): CacheHandle {
+  const namespaced = (key: string) => `${prefix}${cacheScope.getStore() ?? ''}${key}`;
   // In-flight loader deduplication (singleflight) to prevent thundering herd
   const inflight = new Map<string, Promise<unknown>>();
 
@@ -104,7 +108,7 @@ export function createCache(redis: RedisClientType | null, prefix = DEFAULT_PREF
     return {
       enabled: true, // Memory cache is still caching
       async remember<T>(key: string, ttl: number, loader: Loader<T>, opts?: RememberOptions): Promise<T> {
-        const fullKey = `${prefix}${key}`;
+        const fullKey = namespaced(key);
         const cached = memoryGet<T>(store, fullKey);
         if (cached !== null) return cached;
 
@@ -137,23 +141,23 @@ export function createCache(redis: RedisClientType | null, prefix = DEFAULT_PREF
         return promise as Promise<T>;
       },
       async getJSON<T>(key: string): Promise<T | null> {
-        return memoryGet<T>(store, `${prefix}${key}`);
+        return memoryGet<T>(store, namespaced(key));
       },
       async setJSON(key: string, value: unknown, ttlSeconds: number): Promise<void> {
         if (value !== undefined) {
           // 存归一化形态，使内存后端的 getJSON 与 Redis(JSON 往返)口径一致（#124）。
-          memorySet(store, maxSize, `${prefix}${key}`, jsonClone(value), ttlSeconds);
+          memorySet(store, maxSize, namespaced(key), jsonClone(value), ttlSeconds);
         }
       },
       async del(key: string): Promise<void> {
-        const fullKey = `${prefix}${key}`;
+        const fullKey = namespaced(key);
         store.delete(fullKey);
         // 提升世代号：在途 loader 稍后写回时会发现世代已变而丢弃结果
         bumpGeneration(fullKey);
         inflight.delete(fullKey);
       },
       async delByPrefix(keyPrefix: string): Promise<void> {
-        const fullPrefix = `${prefix}${keyPrefix}`;
+        const fullPrefix = namespaced(keyPrefix);
         for (const k of Array.from(store.keys())) {
           if (k.startsWith(fullPrefix)) store.delete(k);
         }
@@ -170,7 +174,6 @@ export function createCache(redis: RedisClientType | null, prefix = DEFAULT_PREF
   }
 
   const client = redis as RedisClientType;
-  const namespaced = (key: string) => `${prefix}${key}`;
 
   async function getJSON<T>(key: string): Promise<T | null> {
     try {

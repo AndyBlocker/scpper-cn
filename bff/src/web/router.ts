@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import type { RedisClientType } from 'redis';
 import type { Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
+import { moderationRouter } from './routes/moderation.js';
 import { pagesRouter } from './routes/pages.js';
 import { usersRouter } from './routes/users.js';
 import { searchRouter } from './routes/search.js';
@@ -30,6 +31,7 @@ import { cssProxyRouter } from './routes/css-proxy.js';
 import { pagePreviewRouter } from './routes/page-preview.js';
 import { annualSummaryRouter } from './routes/annual-summary.js';
 import { embedRouter } from './routes/embed.js';
+import { contentVisibility } from './utils/contentVisibility.js';
 import { requireExpectedUser } from './utils/auth.js';
 
 export function buildRouter(pool: Pool, redis: RedisClientType | null) {
@@ -70,6 +72,9 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
   // User/CollectionAccountOwner row). The middleware itself uses a strict path
   // allow-list, so public and anonymous routes remain unchanged.
   router.use(requireExpectedUser);
+  router.use(['/pages', '/users', '/search', '/stats', '/analytics', '/quotes', '/tags', '/alerts',
+    '/aggregate', '/forums', '/references', '/embed', '/collections', PAGE_IMAGE_ROUTE_PREFIX],
+    contentVisibility(pool));
   router.use('/pages/random', expensiveLimiter);
   router.use('/pages', pagesRouter(pool, redis));
   router.use('/users', usersRouter(pool, redis));
@@ -99,12 +104,13 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
     guardInternalRoutes,
     internalCollectionOwnerRouter(pool)
   );
-  router.use('/internal', guardInternalRoutes, internalRouter());
+  router.use('/internal', guardInternalRoutes, internalRouter(pool));
   router.use('/', htmlSnippetsRouter);
   router.use(PAGE_IMAGE_ROUTE_PREFIX, pageImagesRouter(pool));
   // Proxy avatar endpoints to avatar-agent service
   router.use('/avatar', createProxyMiddleware({ target: avatarAgentBase, changeOrigin: false, xfwd: true }));
   const userBackendBase = process.env.USER_BACKEND_BASE_URL || 'http://127.0.0.1:4455';
+  router.use('/admin/moderation', moderationRouter(pool, userBackendBase));
   if (userBackendBase !== 'disable') {
     const normalizedTarget = userBackendBase.replace(/\/$/, '');
     const forwardJsonBody = (proxyReq: any, req: Request) => {

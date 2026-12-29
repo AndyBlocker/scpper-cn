@@ -16,7 +16,7 @@ export function tagsRouter(pool: Pool, _redis: RedisClientType | null) {
   const router = Router();
 
   // 读写分离：tags 全部是读操作，使用从库
-  const readPool = getReadPoolSync();
+  const readPool = getReadPoolSync(pool);
 
   router.get('/', async (req, res, next) => {
     try {
@@ -116,7 +116,7 @@ export function tagsRouter(pool: Pool, _redis: RedisClientType | null) {
             t.tag,
             COUNT(DISTINCT pv."pageId")::int as page_count,
             MAX(pv."createdAt") as latest_page_date
-          FROM "PageVersion" pv
+          FROM "PublicPageVersion" pv
           CROSS JOIN LATERAL unnest(pv.tags) AS t(tag)
           WHERE pv."validTo" IS NULL AND NOT pv."isDeleted"
             AND t.tag IS NOT NULL AND btrim(t.tag) <> ''
@@ -268,7 +268,8 @@ export function tagsRouter(pool: Pool, _redis: RedisClientType | null) {
       const invalidTags = rows.map((r: any) => ({
         tag: r.tag,
         pageCount: r.pageCount,
-        samplePages: (r.samplePages || []).slice(0, 5),
+        // Cached samples are stringified Wikidot IDs and predate rule changes.
+        samplePages: (r.samplePages || []).filter((id: string) => !res.locals.hiddenPages?.has(Number(id))).slice(0, 5),
         latestPageDate: r.latestPageDate
       }));
 
@@ -336,7 +337,7 @@ export function tagsRouter(pool: Pool, _redis: RedisClientType | null) {
         const { rows } = await readPool.query(`
           WITH tag_usage AS (
             SELECT tag, COUNT(DISTINCT pv."pageId")::int as usage_count
-            FROM "PageVersion" pv
+            FROM "PublicPageVersion" pv
             CROSS JOIN LATERAL unnest(pv.tags) AS t(tag)
             WHERE pv."validTo" IS NULL AND NOT pv."isDeleted"
             GROUP BY tag

@@ -1242,3 +1242,28 @@ model ForumSyncState {
   errorMessage     String?
   updatedAt        DateTime  @updatedAt
 }
+
+enum ContentModerationType {
+  PAGE
+  USER_REVISION
+  REVISION
+  FORUM_THREAD
+  FORUM_POST
+}
+
+// Stable Wikidot identifiers survive replacement of per-version snapshots.
+// Target shape and uniqueness among active rules are enforced in PostgreSQL.
+model ContentModerationRule {
+  id                Int                   @id @default(autoincrement())
+  type              ContentModerationType
+  pageWikidotId     Int?
+  userWikidotId     Int?
+  revisionWikidotId Int?
+  forumThreadId     Int?
+  forumPostId       Int?
+  reason            String                @db.VarChar(500)
+  createdBy         String
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  revokedBy         String?
+  revokedAt         DateTime?             @db.Timestamptz(3)
+}

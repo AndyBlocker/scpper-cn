@@ -7,7 +7,7 @@ export function referencesRouter(pool: Pool, _redis: RedisClientType | null) {
   const router = Router();
 
   // 读写分离：references 全部是读操作，使用从库
-  const readPool = getReadPoolSync();
+  const readPool = getReadPoolSync(pool);
 
   router.get('/graph', async (req, res, next) => {
     try {
@@ -37,6 +37,23 @@ export function referencesRouter(pool: Pool, _redis: RedisClientType | null) {
           payload = JSON.parse(payload);
         } catch (error) {
           return res.status(500).json({ error: 'invalid_snapshot_payload' });
+        }
+      }
+
+      // Precomputed snapshots contain denormalized titles, URLs and graph edges.
+      const hidden: Set<number> = res.locals.hiddenPages;
+      if (hidden?.size && payload) {
+        const visible = (node: { wikidotId: number }) => !hidden.has(Number(node.wikidotId));
+        for (const field of ['topInbound', 'topOutbound']) {
+          if (Array.isArray(payload[field])) payload[field] = payload[field].filter(visible);
+        }
+        const graph = payload.graph;
+        if (Array.isArray(graph?.nodes) && Array.isArray(graph?.edges)) {
+          graph.nodes = graph.nodes.filter(visible);
+          graph.edges = graph.edges.filter((edge: { source: number; target: number }) =>
+            !hidden.has(Number(edge.source)) && !hidden.has(Number(edge.target)));
+          graph.nodeCount = graph.nodes.length;
+          graph.edgeCount = graph.edges.length;
         }
       }
 
