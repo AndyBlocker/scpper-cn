@@ -1,0 +1,197 @@
+import express from 'express';
+import { Client, type Pool } from 'pg';
+import type { RedisClientType } from 'redis';
+import request from 'supertest';
+import { moderationRouter } from '../../src/web/routes/moderation';
+import { forumsRouter } from '../../src/web/routes/forums';
+import { referencesRouter } from '../../src/web/routes/references';
+import { tagsRouter } from '../../src/web/routes/tags';
+import { pagesRouter } from '../../src/web/routes/pages';
+import { searchRouter } from '../../src/web/routes/search';
+import { usersRouter } from '../../src/web/routes/users';
+import { extendStatsRouter } from '../../src/web/routes/stats';
+import { contentVisibility } from '../../src/web/utils/contentVisibility';
+
+// Run only against a dedicated empty schema with the migration and PGroonga.
+// No DATABASE_URL fallback. The rows, including audit entries, are rolled back.
+const url = process.env.MODERATION_TEST_DATABASE_URL;
+const suite = url ? describe : describe.skip;
+suite('content moderation on PostgreSQL', () => {
+  let connected = false;
+  const client = new Client({ connectionString: url });
+  // Regex handlers own a transaction. Nest that work under a savepoint to
+  // exercise their real queries without committing the surrounding fixture.
+  const pool = {
+    query: client.query.bind(client),
+    connect: async () => ({
+      query: (sql: string, params?: unknown[]) => {
+        if (sql === 'BEGIN') return client.query('SAVEPOINT regex_search');
+        if (sql === 'COMMIT') return client.query('RELEASE SAVEPOINT regex_search');
+        if (sql === 'ROLLBACK') return client.query('ROLLBACK TO SAVEPOINT regex_search');
+        return client.query(sql, params);
+      },
+      release: () => {}
+    })
+  } as unknown as Pool;
+  const app = express();
+  const fetch = global.fetch;
+  const cache = new Map<string, string>();
+  const redis = { get: async (k: string) => cache.get(k), set: async (k: string, v: string) => cache.set(k, v) } as unknown as RedisClientType;
+  const admin = '/admin/moderation';
+  const page = { type: 'PAGE', pageWikidotId: 11001, reason: 'test' };
+  const user = { type: 'USER_REVISION', userWikidotId: 22001, reason: 'test' };
+  const revision = { type: 'REVISION', pageWikidotId: 11002, revisionWikidotId: 33002, reason: 'test' };
+  const post = (path: string, body = {}) => request(app).post(admin + path).send(body);
+  const get = (path: string) => request(app).get(path);
+  const revoke = (id: number) => post('/' + id + '/revoke').expect(200);
+
+  beforeAll(async () => {
+    if (new URL(url!).pathname !== '/scpper_moderation_test') throw new Error('Requires scpper_moderation_test');
+    await client.connect();
+    connected = true;
+    await client.query('BEGIN');
+    await client.query(`
+      INSERT INTO "Page" (id,"wikidotId",url,"currentUrl","isDeleted","firstPublishedAt","updatedAt") VALUES
+       (11,11001,'fixture-hide','http://example.invalid/fixture-hide',true,now(),now()),
+       (12,11002,'fixture-keep','http://example.invalid/fixture-keep',false,now(),now()),
+       (13,11003,'fixture-ok','http://example.invalid/fixture-ok',false,now(),now());
+      INSERT INTO "PageVersion" (id,"pageId","wikidotId",title,tags,source,search_text,"validFrom","validTo","isDeleted","updatedAt") VALUES
+       (101,11,11001,'Fixture · 已删除的测试页','{test}','hidden-only','fixture hidden-only',now()-interval '2 days',now()-interval '1 day',false,now()),
+       (102,11,null,'Fixture · 已删除的测试页','{}','hidden-only','fixture hidden-only',now()-interval '1 day',null,true,now()),
+       (103,12,11002,'Fixture · 历史版本','{test}','old','fixture old',now()-interval '2 days',now()-interval '1 day',false,now()),
+       (104,12,11002,'Fixture · 正常文章','{test}','current','fixture current',now()-interval '1 day',null,false,now()),
+       (105,13,11003,'Fixture · 第二篇文章','{test}','second','fixture second',now(),null,false,now());
+      UPDATE "PageVersion" SET rating = 20 WHERE id IN (101, 104, 105);
+      INSERT INTO "User" (id, "wikidotId","displayName","firstActivityDetails") VALUES
+       (21,22001,'测试编辑','Created revision #33001'),(22,22002,'正常作者',null);
+      INSERT INTO "Revision" (id,"pageVersionId","wikidotId",timestamp,type,comment,"userId") VALUES
+       (201,101,33001,now()-interval '3 days','PAGE_CREATED','hidden-only',21),
+       (202,103,33002,now()-interval '2 days','SOURCE_CHANGED','private edit',21),
+       (203,104,33002,now()-interval '2 days','SOURCE_CHANGED','private edit',21),
+       (204,104,33003,now()-interval '1 day','SOURCE_CHANGED','visible edit',22),
+       (205,104,33004,now(),'TAGS_CHANGED','private tags',21);
+      INSERT INTO "SourceVersion" (id,"pageVersionId","revisionId","revisionNumber",source,"isLatest","updatedAt") VALUES
+       (401,103,202,33002,'old',true,now()), (402,104,203,33002,'private source',false,now()), (403,104,204,33003,'current',true,now());
+    `);
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, id: 'operator' }) });
+    app.use(express.json());
+    app.use(admin, moderationRouter(pool, 'http://auth.invalid'));
+    app.use(contentVisibility(pool));
+    app.use('/forums', forumsRouter(pool, redis));
+    app.use('/references', referencesRouter(pool, redis));
+    app.use('/tags', tagsRouter(pool, redis));
+    app.use('/pages', pagesRouter(pool, redis));
+    app.use('/search', searchRouter(pool, redis));
+    app.use('/users', usersRouter(pool, redis));
+    app.use('/stats', extendStatsRouter(pool, redis));
+  });
+
+  afterAll(async () => {
+    global.fetch = fetch;
+    if (connected) {
+      try { await client.query('ROLLBACK'); } finally { await client.end(); }
+    }
+  });
+
+  test('deleted snapshots, PGroonga, regex, lists, totals, source and cached results', async () => {
+    const query = '/search/pages?query=fixture&deletedFilter=any';
+    expect((await get(query).expect(200)).body.total).toBe(3);
+    await get('/pages/by-id?wikidotId=11001').expect(200);
+    const { body } = await post('', page).expect(201);
+    await post('', page).expect(409);
+    expect((await get(query).expect(200)).body.total).toBe(2);
+    for (const path of [query, query + '&isRegex=true', '/search/pages?deletedFilter=only',
+      '/search/all?query=fixture&deletedFilter=any', '/pages', '/pages/random']) {
+      const response = await get(path).expect(200);
+      expect(response.text).not.toMatch(/11001|hidden-only|fixture-hide/);
+    }
+    expect((await get('/search/pages?deletedFilter=only')).body.total).toBe(0);
+    expect((await get('/search/all?query=fixture')).body.meta.counts.pages).toBe(2);
+    for (const path of ['by-id?wikidotId=11001', 'by-url?url=http://example.invalid/fixture-hide',
+      'latest-source?wikidotId=11001', '11001/source', '11001/versions', '11001/versions/101/source',
+      '11001/revisions?includeSource=true', '11001/preview', '11001/text-content']) {
+      await get('/pages/' + path).expect(404);
+    }
+    await revoke(body.id);
+    expect((await get(query).expect(200)).body.total).toBe(3);
+    await get('/pages/by-id?wikidotId=11001').expect(200);
+    await post('/' + body.id + '/revoke').expect(404);
+  });
+
+  test('overlapping rules, revision snapshots, user activity, counts and history', async () => {
+    await post('/preview', { ...revision, pageWikidotId: 11003 }).expect(404);
+    expect((await post('/preview', user).expect(200)).body).toMatchObject({ pages: 2, revisions: 3 });
+    expect((await get('/users/22001/revisions')).body.total).toBe(2);
+    expect((await get('/users/by-wikidot-id?wikidotId=22001')).body.lastActivityComment).toBe('private tags');
+    expect((await get('/users/21').expect(200)).body.firstActivityDetails).toBe('Created revision #33001');
+    const single = (await post('', revision).expect(201)).body;
+    expect((await get('/users/21').expect(200)).body.firstActivityDetails).toBeNull();
+    for (const scope of ['latest', 'all']) {
+      const path = '/pages/11002/revisions';
+      const rows = (await get(path + '?includeSource=true&scope=' + scope).expect(200)).body;
+      expect(rows).toHaveLength(2);
+      expect(JSON.stringify(rows)).not.toMatch(/private source|private edit/);
+      expect((await get(path + '/count?scope=' + scope)).body.total).toBe(rows.length);
+    }
+    await get('/pages/11002/revisions/203/source').expect(404);
+    await get('/pages/11002/versions/103/source').expect(404);
+    const all = (await post('', user).expect(201)).body;
+    await revoke(single.id);
+    expect((await get('/users/22001/revisions')).body).toMatchObject({ total: 0, items: [] });
+    const profile = (await get('/users/by-wikidot-id?wikidotId=22001').expect(200)).body;
+    expect(profile).toMatchObject({ firstActivityAt: null, lastActivityAt: null, firstActivityDetails: null });
+    expect(profile.lastActivityComment).toBeUndefined();
+    expect((await get('/stats/users/21/daily').expect(200)).body).toHaveLength(0);
+    const visible = (await get('/pages/11002/revisions?scope=latest').expect(200)).body;
+    expect(visible.map((r: { comment: string }) => r.comment)).toEqual(['visible edit']);
+    expect((await get('/pages/11002/source').expect(200)).body.source).toBe('current');
+    await revoke(all.id);
+    expect((await get('/users/21').expect(200)).body.firstActivityDetails).toBe('Created revision #33001');
+    expect((await get('/users/22001/revisions')).body.total).toBe(2);
+    expect((await get(admin + '?state=revoked&targetId=22001')).body.items[0]).toMatchObject({ revokedBy: 'operator' });
+    expect((await client.query('SELECT COUNT(*)::int AS n FROM "Revision"')).rows[0].n).toBe(5);
+  });
+
+  test('page rules cover linked discussions, graph edges, tag samples and existing notifications', async () => {
+    await client.query(`
+      INSERT INTO "ForumCategory" (id, title, "updatedAt") VALUES (41, 'Test', now());
+      INSERT INTO "ForumThread" (id, "categoryId", title, "pageId", "updatedFieldAt") VALUES (42, 41, 'fixture-hide', 11, now());
+      INSERT INTO "ForumPost" (id, "threadId", title) VALUES (43, 42, 'fixture-hide');
+      INSERT INTO "ForumInteractionAlert" ("recipientUserId", type, "postId", "threadId") VALUES (22, 'DIRECT_REPLY', 43, 42);
+      INSERT INTO "TagValidationCache" (tag, "samplePages") VALUES ('fixture', ARRAY['11001','11002']);
+      INSERT INTO "PageReferenceGraphSnapshot" (label, stats) VALUES ('fixture',
+        '{"topInbound":[{"wikidotId":11001,"title":"fixture-hide"}],"graph":{"nodes":[{"wikidotId":11001},{"wikidotId":11002}],"edges":[{"source":11002,"target":11001}]}}');
+    `);
+    await get('/forums/threads/42').expect(200);
+    const active = (await post('', page).expect(201)).body;
+    await get('/forums/threads/42').expect(404);
+    const graph = (await get('/references/graph').expect(200)).body.data;
+    expect(graph).toMatchObject({ topInbound: [], graph: { nodeCount: 1, edgeCount: 0, edges: [] } });
+    expect((await get('/tags/definitions/invalid').expect(200)).body.invalidTags[0].samplePages).toEqual(['11002']);
+    expect((await client.query('SELECT id FROM "PublicForumInteractionAlert"')).rowCount).toBe(0);
+    await revoke(active.id);
+    await get('/forums/threads/42').expect(200);
+    expect((await client.query('SELECT id FROM "PublicForumInteractionAlert"')).rowCount).toBe(1);
+  });
+
+  test('user rules apply to future imports and hide old activity alerts while preserving attribution', async () => {
+    await client.query(`
+      INSERT INTO "UserFollow" (id, "followerId", "targetUserId") VALUES (51, 22, 21);
+      INSERT INTO "UserActivityAlert" ("followId", "followerId", "targetUserId", "pageId", type, "revisionId")
+        VALUES (51,22,21,12,'REVISION',203), (51,22,21,12,'ATTRIBUTION',NULL);
+    `);
+    const active = (await post('', user).expect(201)).body;
+    await client.query(`
+      INSERT INTO "Revision" (id,"pageVersionId","wikidotId",timestamp,type,comment,"userId")
+        VALUES (206,105,33005,now(),'SOURCE_CHANGED','later edit',21);
+      INSERT INTO "SourceVersion" (id,"pageVersionId","revisionNumber",source,"isLatest","updatedAt")
+        VALUES (404,105,33005,'legacy edit',true,now());
+    `);
+    expect((await get('/pages/11003/revisions/count').expect(200)).body.total).toBe(0);
+    expect((await client.query('SELECT type FROM "PublicUserActivityAlert"')).rows).toEqual([{ type: 'ATTRIBUTION' }]);
+    expect((await client.query('SELECT id FROM "PublicSourceVersion" WHERE id=404')).rowCount).toBe(0);
+    await revoke(active.id);
+    expect((await get('/pages/11003/revisions/count').expect(200)).body.total).toBe(1);
+    expect((await client.query('SELECT id FROM "PublicUserActivityAlert"')).rowCount).toBe(2);
+  });
+});

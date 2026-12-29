@@ -51,9 +51,9 @@ export function followAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
                -- 用户看不出到底是谁动了什么，关注多个作者时这条提醒几乎没有信息量
                tu."displayName" AS "targetDisplayName",
                tu."wikidotId" AS "targetWikidotId"
-        FROM "UserActivityAlert" a
-        JOIN "Page" p ON p.id = a."pageId"
-        LEFT JOIN "PageVersion" pv ON pv."pageId" = a."pageId" AND pv."validTo" IS NULL
+        FROM "PublicUserActivityAlert" a
+        JOIN "PublicPage" p ON p.id = a."pageId"
+        LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = a."pageId" AND pv."validTo" IS NULL
         LEFT JOIN "User" tu ON tu.id = a."targetUserId"
         WHERE a."followerId" = $1
           ${alertsTypeClause}
@@ -70,7 +70,7 @@ export function followAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
       }
       const unreadQuery = `
         SELECT COUNT(*)::int AS count
-        FROM "UserActivityAlert"
+        FROM "PublicUserActivityAlert"
         WHERE "followerId" = $1 AND "acknowledgedAt" IS NULL
           ${unreadTypeClause}
       `;
@@ -99,7 +99,7 @@ export function followAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
           SELECT COUNT(*)::int AS count
           FROM (
             SELECT DISTINCT a."pageId"
-            FROM "UserActivityAlert" a
+            FROM "PublicUserActivityAlert" a
             WHERE a."followerId" = $1 AND a."acknowledgedAt" IS NULL
           ) t
         `,
@@ -111,7 +111,7 @@ export function followAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
       const groupsRes = await readPool.query<{ pageId: number; updatedAt: string }>(
         `
           SELECT a."pageId" AS "pageId", MAX(a."detectedAt") AS "updatedAt"
-          FROM "UserActivityAlert" a
+          FROM "PublicUserActivityAlert" a
           WHERE a."followerId" = $1 AND a."acknowledgedAt" IS NULL
           GROUP BY a."pageId"
           ORDER BY "updatedAt" DESC
@@ -127,9 +127,9 @@ export function followAlertsRouter(pool: Pool, _redis: RedisClientType | null) {
                  p."wikidotId" AS "pageWikidotId", p."currentUrl" AS "pageUrl",
                  pv.title AS "pageTitle", pv."alternateTitle" AS "pageAlternateTitle",
                  a."targetUserId"
-          FROM "UserActivityAlert" a
-          JOIN "Page" p ON p.id = a."pageId"
-          LEFT JOIN "PageVersion" pv ON pv."pageId" = a."pageId" AND pv."validTo" IS NULL
+          FROM "PublicUserActivityAlert" a
+          JOIN "PublicPage" p ON p.id = a."pageId"
+          LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = a."pageId" AND pv."validTo" IS NULL
           WHERE a."followerId" = $1 AND a."acknowledgedAt" IS NULL AND a."pageId" = ANY($2::int[])
           ORDER BY a."detectedAt" DESC
         `,

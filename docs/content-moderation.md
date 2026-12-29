@@ -1,0 +1,43 @@
+# 公开内容隐藏规则
+
+管理员从 **管理中心 → 内容管理** 进入 `/admin/moderation`。新增时粘贴 SCPper-CN 链接或输入 Wikidot ID，填写原因，预览命中范围后确认。可按目标 ID 和状态查找规则。解除时再确认一次，创建和解除都保留操作人及时间。原因和预览仅对管理员开放，建议避免在原因里复述原文。
+
+| 规则 | 目标 | 公开效果 |
+| --- | --- | --- |
+| 整个页面 `PAGE` | Wikidot 页面 ID | 搜索、推荐、页面列表及关联讨论不再列出该页，详情、历史和源码不可访问。已有收藏显示「该页面不可用」，仍可移除。 |
+| 用户的全部修订 `USER_REVISION` | Wikidot 用户 ID | 隐藏该用户过去及以后同步的修订、编辑说明及关联修订源码。保留用户资料、投票及署名。 |
+| 单条修订 `REVISION` | Wikidot 页面 ID 和 Wikidot 修订 ID | 隐藏该修订在各页面快照中的副本。修订 ID 使用修订接口的 `wikidotId`，不要填内部 `revisionId`。 |
+
+多条规则取并集。解除某条规则只会恢复没有被其他规则覆盖的内容。预览按页面和 Wikidot 修订 ID 去重，包含已被其他规则覆盖的记录。公开修订列表和总数在相同的版本范围、筛选条件下计算。`scope=all` 沿用逐快照计数，因此可能比预览多。
+
+**如果当前正文仍含违规信息，应添加整页规则。** 修订规则不会回滚文章、改写其他人引用的文字，或删除 Wikidot 原站内容。同步、归档、站点历史统计和离线汇总保留原始口径。已发送的通知、已保存的副本和外部缓存无法通过这套规则收回。
+
+## 上线与验证
+
+1. 在包含现有业务表的分析库上依次应用 `20261229000000_content_moderation` 和 `20261229000100_initial_moderation_rules`，再更新读取这些视图的进程。部署时在 `backend` 使用现有的 `npm run db:migrate:deploy`，事先核对待执行迁移和数据库连接。仅运行 Prisma 客户端生成或 `db push` 无法建立这些视图。使用独立数据库角色时，检查读取视图、读取规则表以及 BFF 写入规则和使用序列的权限。
+2. 初始迁移只匹配本次核实的三个页面 ID，并检查各页的 `PAGE_CREATED` 记录。至少有一页符合创建者条件时，一并建立关联用户的修订规则。检查管理页中由 `migration:initial-moderation` 创建的记录，预期为三条整页规则和一条用户规则。缺少历史数据的实例可能只匹配部分目标，可以在同步后通过管理页补录。以后正常同步不会重新启用已解除的规则。
+3. 更新 user-backend、BFF、后端通知任务及前端。BFF 调用 user-backend 的 `GET /admin/session`，沿用既有管理员名单和登录校验。用户服务不可用时拒绝管理操作。滚动发布时旧实例仍会返回旧结果，确保切换完成。如有独立的反向代理或 CDN 缓存，按部署配置清理受影响的响应。
+4. 验证普通账号无法读取、创建或解除规则。使用包含已删除页面的搜索核对条目及总数，检查详情返回 404、正常文章仍可访问、用户修订和页面修订的列表与计数一致。验证恢复时优先使用隔离库中的测试条目。
+5. 误操作可直接在管理页解除，无需删除原始记录或重算历史统计。回退到未实现该功能的旧版 BFF 会重新公开内容。
+
+## 实现与维护
+
+- 规则存放在分析库的 `ContentModerationRule`。新增公开接口时使用 `PublicPage`、`PublicPageVersion`、`PublicRevision`、`PublicSourceVersion` 等视图。历史快照源码读取使用 `PublicHistoryVersion`。已删除快照可缺少 Wikidot ID，整页规则通过 `Page.id` 关联全部快照。
+- PGroonga 打分和 `TABLESAMPLE` 需要访问原表，在候选集分页前排除 `HiddenPage`。离线生成的图谱节点、边及标签样例在返回前过滤。变更视图依赖的列时，在对应迁移中同步维护视图。
+- 规则仅追加和解除。BFF 以记录数加已解除数区分缓存版本，覆盖 Redis、进程内缓存和进行中的加载。不要直接改写目标或删除规则。读写库规则版本不一致时暂时返回 503，防止把旧结果写入新缓存。
+- 管理 API 位于 `/api/admin/moderation`。支持 `GET /`、`POST /preview`、`POST /` 和 `POST /:id/revoke`。写操作使用 JSON，操作人取自已验证的会话。
+
+## 运维与测试
+
+在 `bff` 目录使用 CLI 前先确认 `DATABASE_URL` 指向正确的分析库。CLI 直接使用数据库权限，审计记录使用本地系统用户名。以下命令使用示例 ID。
+
+```sh
+npm run moderation -- list
+npm run moderation -- preview PAGE 11001
+npm run moderation -- preview USER_REVISION 22001
+npm run moderation -- preview REVISION 11002 33002
+npm run moderation -- add PAGE 11001 "测试原因"
+npm run moderation -- revoke 1
+```
+
+运行 `npm test -- --runInBand tests/moderation.test.ts` 验证鉴权、参数和缓存。数据库集成测试另需提供 `MODERATION_TEST_DATABASE_URL`，指向专用的 `scpper_moderation_test` 空测试库，预先安装 PGroonga 并建立业务表、搜索索引和上述视图。执行 `npm test -- --runInBand tests/integration/moderation.test.ts`，测试在事务内创建并回滚样例数据。

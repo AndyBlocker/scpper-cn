@@ -245,7 +245,7 @@ export function pagePreviewRouter(mainPool: pg.Pool) {
 
       const pageResult = await mainPool.query<{ fullname: string }>(`
         SELECT SUBSTRING(p."currentUrl" FROM '//[^/]+/(.+)$') AS fullname
-        FROM "Page" p
+        FROM "PublicPage" p
         WHERE p."wikidotId" = $1 AND p."isDeleted" = false
         LIMIT 1
       `, [wikidotId]);
@@ -278,7 +278,7 @@ export function pagePreviewRouter(mainPool: pg.Pool) {
 
       const pageResult = await mainPool.query<{ fullname: string }>(`
         SELECT SUBSTRING(p."currentUrl" FROM '//[^/]+/(.+)$') AS fullname
-        FROM "Page" p
+        FROM "PublicPage" p
         WHERE p."wikidotId" = $1 AND p."isDeleted" = false
         LIMIT 1
       `, [wikidotId]);

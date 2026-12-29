@@ -34,8 +34,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             COUNT(fp.id)::int AS "postCount",
             COUNT(fp.id)::int AS "catCount",
             COUNT(fp.id)::int AS rating
-          FROM "ForumPost" fp
-          JOIN "ForumThread" ft ON ft.id = fp."threadId"
+          FROM "PublicForumPost" fp
+          JOIN "PublicForumThread" ft ON ft.id = fp."threadId"
           JOIN "User" u ON u."wikidotId" = fp."createdByWikidotId"
           WHERE fp."isDeleted" = false
             AND ft."isDeleted" = false
@@ -49,8 +49,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
         const countSql = `
           SELECT COUNT(*)::int AS total FROM (
             SELECT fp."createdByWikidotId"
-            FROM "ForumPost" fp
-            JOIN "ForumThread" ft ON ft.id = fp."threadId"
+            FROM "PublicForumPost" fp
+            JOIN "PublicForumThread" ft ON ft.id = fp."threadId"
             WHERE fp."isDeleted" = false
               AND ft."isDeleted" = false
               AND fp."createdByWikidotId" IS NOT NULL
@@ -174,7 +174,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             "lastActivityAt",
             username,
             "isGuest"
-          FROM "User"
+          FROM "PublicUserProfile"
           WHERE "wikidotId" = $1
         `;
         const { rows } = await readPool.query(sql, [wikidotIdInt]);
@@ -201,7 +201,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               NULL::text AS "forumPostTitle",
               NULL::text AS "forumPostExcerpt"
             FROM "Vote" v
-            JOIN "PageVersion" pv ON v."pageVersionId" = pv.id
+            JOIN "PublicPageVersion" pv ON v."pageVersionId" = pv.id
             WHERE v."userId" = $2 AND pv."validTo" IS NULL AND pv."isDeleted" = false
             ORDER BY v.timestamp DESC
             LIMIT 1
@@ -221,8 +221,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               NULL::text AS "forumThreadTitle",
               NULL::text AS "forumPostTitle",
               NULL::text AS "forumPostExcerpt"
-            FROM "Revision" r
-            JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
+            FROM "PublicRevision" r
+            JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
             WHERE r."userId" = $2 AND pv."validTo" IS NULL AND pv."isDeleted" = false
             ORDER BY r.timestamp DESC
             LIMIT 1
@@ -260,8 +260,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
                 ),
                 200
               )::text AS "forumPostExcerpt"
-            FROM "ForumPost" fp
-            JOIN "ForumThread" t ON t.id = fp."threadId"
+            FROM "PublicForumPost" fp
+            JOIN "PublicForumThread" t ON t.id = fp."threadId"
             WHERE fp."createdByWikidotId" = $1
               AND fp."createdAt" IS NOT NULL
               AND fp."isDeleted" = false
@@ -297,7 +297,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               NULL::text AS "forumPostTitle",
               NULL::text AS "forumPostExcerpt"
             FROM "Vote" v
-            JOIN "PageVersion" pv ON v."pageVersionId" = pv.id
+            JOIN "PublicPageVersion" pv ON v."pageVersionId" = pv.id
             WHERE v."userId" = $2 AND pv."validTo" IS NULL AND pv."isDeleted" = false
             ORDER BY v.timestamp ASC
             LIMIT 1
@@ -317,8 +317,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               NULL::text AS "forumThreadTitle",
               NULL::text AS "forumPostTitle",
               NULL::text AS "forumPostExcerpt"
-            FROM "Revision" r
-            JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
+            FROM "PublicRevision" r
+            JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
             WHERE r."userId" = $2 AND pv."validTo" IS NULL AND pv."isDeleted" = false
             ORDER BY r.timestamp ASC
             LIMIT 1
@@ -356,8 +356,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
                 ),
                 200
               )::text AS "forumPostExcerpt"
-            FROM "ForumPost" fp
-            JOIN "ForumThread" t ON t.id = fp."threadId"
+            FROM "PublicForumPost" fp
+            JOIN "PublicForumThread" t ON t.id = fp."threadId"
             WHERE fp."createdByWikidotId" = $1
               AND fp."createdAt" IS NOT NULL
               AND fp."isDeleted" = false
@@ -376,6 +376,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           LIMIT 1
         `;
 
+        // Stored activity may point at a hidden revision. Only populate from visible events.
         let payload: any = rows[0];
         try {
           const [laRes, faRes] = await Promise.all([
@@ -449,7 +450,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             "lastActivityAt",
             username,
             "isGuest"
-          FROM "User"
+          FROM "PublicUserProfile"
           WHERE id = $1
             AND "wikidotId" IS NOT NULL
             AND COALESCE("isGuest", FALSE) = FALSE
@@ -605,30 +606,30 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               CASE WHEN EXISTS (
                 SELECT 1
                 FROM "Attribution" aa
-                JOIN "PageVersion" pvx ON aa."pageVerId" = pvx.id
+                JOIN "PublicPageVersion" pvx ON aa."pageVerId" = pvx.id
                 WHERE pvx."pageId" = pv."pageId" AND aa."userId" = u.id AND aa.type IN ('AUTHOR','SUBMITTER')
               ) THEN (
                 SELECT MIN(r2.timestamp)
-                FROM "Revision" r2
-                JOIN "PageVersion" pva ON r2."pageVersionId" = pva.id
+                FROM "PublicRevision" r2
+                JOIN "PublicPageVersion" pva ON r2."pageVersionId" = pva.id
                 WHERE pva."pageId" = pv."pageId" AND r2.type = 'PAGE_CREATED'
               ) ELSE NULL END,
               (
                 SELECT MIN(a2.date)
                 FROM "Attribution" a2
-                JOIN "PageVersion" pvA ON a2."pageVerId" = pvA.id
+                JOIN "PublicPageVersion" pvA ON a2."pageVerId" = pvA.id
                 WHERE pvA."pageId" = pv."pageId" AND a2."userId" = u.id AND a2.date IS NOT NULL
               ),
               (
                 SELECT MIN(r.timestamp)
-                FROM "Revision" r
-                JOIN "PageVersion" pvR ON r."pageVersionId" = pvR.id
+                FROM "PublicRevision" r
+                JOIN "PublicPageVersion" pvR ON r."pageVersionId" = pvR.id
                 WHERE pvR."pageId" = pv."pageId" AND r."userId" = u.id
               ),
               (
                 SELECT MIN(r3.timestamp)
-                FROM "Revision" r3
-                JOIN "PageVersion" pv3 ON r3."pageVersionId" = pv3.id
+                FROM "PublicRevision" r3
+                JOIN "PublicPageVersion" pv3 ON r3."pageVersionId" = pv3.id
                 WHERE pv3."pageId" = pv."pageId" AND r3.type = 'PAGE_CREATED'
               )
             ) AS "createdAt",
@@ -651,8 +652,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               ELSE 'translator'
             END AS "groupKey"
           FROM "Attribution" a
-          JOIN "PageVersion" pv ON pv.id = a."pageVerId"
-          JOIN "Page" p ON p.id = pv."pageId"
+          JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
+          JOIN "PublicPage" p ON p.id = pv."pageId"
           LEFT JOIN LATERAL (
             SELECT 
               pv2.id,
@@ -666,7 +667,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               pv2."textContent",
               pv2.source,
               pv2."isDeleted" AS "isDeleted"
-            FROM "PageVersion" pv2
+            FROM "PublicPageVersion" pv2
             WHERE pv2."pageId" = pv."pageId"
             ORDER BY 
               (pv2."validTo" IS NULL) DESC,
@@ -679,7 +680,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           -- Historical tags: last non-deleted version with real tags (only for deleted pages)
           LEFT JOIN LATERAL (
             SELECT pv2.tags
-            FROM "PageVersion" pv2
+            FROM "PublicPageVersion" pv2
             WHERE pv2."pageId" = pv."pageId"
               AND p."isDeleted"
               AND NOT pv2."isDeleted"
@@ -690,7 +691,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           -- Current (live) snapshot for robust display fallback fields (no effect on inclusion)
           LEFT JOIN LATERAL (
             SELECT pv2.id, pv2.title, pv2."alternateTitle"
-            FROM "PageVersion" pv2
+            FROM "PublicPageVersion" pv2
             WHERE pv2."pageId" = pv."pageId" AND pv2."validTo" IS NULL
             ORDER BY pv2.id DESC
             LIMIT 1
@@ -699,7 +700,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           JOIN "User" u ON a."userId" = u.id
           LEFT JOIN LATERAL (
             SELECT pv2."isDeleted" AS "isDeleted", pv2."validFrom" AS "deletedAt"
-            FROM "PageVersion" pv2
+            FROM "PublicPageVersion" pv2
             WHERE pv2."pageId" = pv."pageId" AND pv2."validTo" IS NULL
             ORDER BY pv2.id DESC
             LIMIT 1
@@ -763,8 +764,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
               COALESCE(p."isDeleted", latest."isDeleted", effective_pv."isDeleted", false) AS is_deleted
             FROM "Attribution" a
             JOIN "User" u ON a."userId" = u.id
-            JOIN "PageVersion" pv ON pv.id = a."pageVerId"
-            JOIN "Page" p ON p.id = pv."pageId"
+            JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
+            JOIN "PublicPage" p ON p.id = pv."pageId"
             LEFT JOIN LATERAL (
               SELECT
                 pv2.id AS id,
@@ -773,7 +774,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
                 pv2."validTo",
                 pv2."validFrom",
                 pv2."isDeleted" AS "isDeleted"
-              FROM "PageVersion" pv2
+              FROM "PublicPageVersion" pv2
               WHERE pv2."pageId" = p.id
               ORDER BY
                 (pv2."validTo" IS NULL) DESC,
@@ -785,7 +786,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           ${USER_PAGE_ATTRIBUTION_JOIN}
             LEFT JOIN LATERAL (
               SELECT pv2.tags
-              FROM "PageVersion" pv2
+              FROM "PublicPageVersion" pv2
               WHERE pv2."pageId" = p.id
                 AND p."isDeleted"
                 AND NOT pv2."isDeleted"
@@ -795,7 +796,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             ) hist_tags ON TRUE
             LEFT JOIN LATERAL (
               SELECT pv2."isDeleted" AS "isDeleted"
-              FROM "PageVersion" pv2
+              FROM "PublicPageVersion" pv2
               WHERE pv2."pageId" = p.id AND pv2."validTo" IS NULL
               ORDER BY pv2.id DESC
               LIMIT 1
@@ -889,7 +890,7 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
                      ORDER BY uv.timestamp DESC, uv.id DESC
                    ) AS rn
             FROM user_votes uv
-            JOIN "PageVersion" pv ON pv.id = uv."pageVersionId"
+            JOIN "PublicPageVersion" pv ON pv.id = uv."pageVersionId"
           ),
           latest_per_page AS (
             SELECT vbp."pageId", vbp.timestamp, vbp.direction
@@ -904,11 +905,11 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             live_pv."alternateTitle" as "pageAlternateTitle",
             p."currentUrl" as "pageUrl"
           FROM latest_per_page lpp
-          JOIN "Page" p ON p.id = lpp."pageId"
+          JOIN "PublicPage" p ON p.id = lpp."pageId"
           -- Pick a robust display version for the page (prefer current and non-deleted)
           LEFT JOIN LATERAL (
             SELECT pv2.*
-            FROM "PageVersion" pv2
+            FROM "PublicPageVersion" pv2
             WHERE pv2."pageId" = lpp."pageId"
             ORDER BY 
               (pv2."validTo" IS NULL) DESC,
@@ -930,13 +931,13 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
             SELECT DISTINCT pv."pageId"
             FROM "Vote" v
             JOIN target_user tu ON v."userId" = tu.id
-            JOIN "PageVersion" pv ON pv.id = v."pageVersionId"
+            JOIN "PublicPageVersion" pv ON pv.id = v."pageVersionId"
           ),
           visible AS (
             SELECT up."pageId",
                    (
                      SELECT pv2."isDeleted"
-                     FROM "PageVersion" pv2
+                     FROM "PublicPageVersion" pv2
                      WHERE pv2."pageId" = up."pageId"
                      ORDER BY 
                        (pv2."validTo" IS NULL) DESC,
@@ -987,14 +988,15 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
           SELECT 
             r.timestamp,
             r.type,
+            r."wikidotId" AS "revisionWikidotId",
             r.comment,
             pv."wikidotId" as "pageWikidotId",
             pv.title as "pageTitle",
             pv."alternateTitle" as "pageAlternateTitle",
             p."currentUrl" as "pageUrl"
-          FROM "Revision" r
-          JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicRevision" r
+          JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           JOIN "User" u ON r."userId" = u.id
           WHERE u."wikidotId" = $1
             AND pv."validTo" IS NULL AND pv."isDeleted" = false
@@ -1003,8 +1005,8 @@ export function usersRouter(pool: Pool, redis: RedisClientType | null) {
         `;
         const countSql = `
           SELECT COUNT(*)::int AS total
-          FROM "Revision" r
-          JOIN "PageVersion" pv ON r."pageVersionId" = pv.id
+          FROM "PublicRevision" r
+          JOIN "PublicPageVersion" pv ON r."pageVersionId" = pv.id
           JOIN "User" u ON r."userId" = u.id
           WHERE u."wikidotId" = $1
             AND pv."validTo" IS NULL
@@ -1094,7 +1096,7 @@ series AS (
 	    pv.title,
 	    pv."alternateTitle",
 	    pv."createdAt"
-	  FROM "PageVersion" pv
+	  FROM "PublicPageVersion" pv
 	  WHERE pv."validTo" IS NULL
 	),
 	user_related_pages AS (
@@ -1113,22 +1115,22 @@ series AS (
 	         (
 	           SELECT MIN(a2.date)
 	           FROM "Attribution" a2
-	           JOIN "PageVersion" pv2 ON pv2.id = a2."pageVerId"
+	           JOIN "PublicPageVersion" pv2 ON pv2.id = a2."pageVerId"
 	           WHERE pv2."pageId" = lv."pageId"
 	             AND a2."userId" = u.id
 	             AND a2.date IS NOT NULL
 	         ) AS attr_date,
 	         (
 	           SELECT MIN(r.timestamp)
-	           FROM "Revision" r
-	           JOIN "PageVersion" pvR ON pvR.id = r."pageVersionId"
+	           FROM "PublicRevision" r
+	           JOIN "PublicPageVersion" pvR ON pvR.id = r."pageVersionId"
 	           WHERE pvR."pageId" = lv."pageId"
 	             AND r."userId" = u.id
 	         ) AS first_user_rev_date,
 	         (
 	           SELECT MIN(r2.timestamp)
-	           FROM "Revision" r2
-	           JOIN "PageVersion" pvC ON pvC.id = r2."pageVersionId"
+	           FROM "PublicRevision" r2
+	           JOIN "PublicPageVersion" pvC ON pvC.id = r2."pageVersionId"
 	           WHERE pvC."pageId" = lv."pageId"
 	             AND r2.type = 'PAGE_CREATED'
 	         ) AS page_created_date

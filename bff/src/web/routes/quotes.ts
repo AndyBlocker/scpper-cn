@@ -109,8 +109,8 @@ export function quotesRouter(pool: Pool, redis: RedisClientType | null) {
             pv."textContent",
             pv.rating,
             p."currentUrl" AS url
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           WHERE pv."validTo" IS NULL
             AND pv."textContent" IS NOT NULL
             AND LENGTH(pv."textContent") > $1::int
@@ -166,8 +166,8 @@ export function quotesRouter(pool: Pool, redis: RedisClientType | null) {
             pv."textContent",
             pv.rating,
             p."currentUrl" AS url
-          FROM "PageVersion" pv
-          JOIN "Page" p ON pv."pageId" = p.id
+          FROM "PublicPageVersion" pv
+          JOIN "PublicPage" p ON pv."pageId" = p.id
           WHERE pv."wikidotId" = $1::int
             AND pv."validTo" IS NULL
             AND pv."textContent" IS NOT NULL

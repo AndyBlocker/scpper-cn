@@ -9,7 +9,7 @@ export const USER_PAGE_ATTRIBUTION_JOIN = `
       ) THEN effective_pv.id
       WHEN COALESCE(p."isDeleted", effective_pv."isDeleted", false) THEN (
         SELECT last_live.id
-        FROM "PageVersion" last_live
+        FROM "PublicPageVersion" last_live
         WHERE last_live."pageId" = p.id AND NOT last_live."isDeleted"
         ORDER BY last_live."validFrom" DESC NULLS LAST, last_live.id DESC
         LIMIT 1

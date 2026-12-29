@@ -19,8 +19,8 @@ export class UserFollowActivityJob {
     // Collect revision events for these page versions
     const revisionRows = await this.prisma.$queryRaw<Array<{ revisionId: number; pageId: number; pageVersionId: number; targetUserId: number; occurredAt: Date }>>`
       SELECT r.id AS "revisionId", pv."pageId" AS "pageId", pv.id AS "pageVersionId", r."userId" AS "targetUserId", r."timestamp" AS "occurredAt"
-      FROM "Revision" r
-      JOIN "PageVersion" pv ON pv.id = r."pageVersionId"
+      FROM "PublicRevision" r
+      JOIN "PublicPageVersion" pv ON pv.id = r."pageVersionId"
       WHERE r."userId" IS NOT NULL AND r."pageVersionId" = ANY(${pageVersionIds}::int[])
       -- 必须有序：同一 (follow, page) 在一个批次里有多条修订时，下面的合并逻辑
       -- 是「后处理的覆盖先处理的」。没有 ORDER BY 时 PostgreSQL 可以任意顺序返回，
@@ -32,11 +32,11 @@ export class UserFollowActivityJob {
     // Prepare attribution diff: current vs previous version
     const pvPairs = await this.prisma.$queryRaw<Array<{ pvId: number; pageId: number; previousPvId: number | null; pvValidFrom: Date }>>`
       SELECT pv.id AS "pvId", pv."pageId" AS "pageId",
-             (SELECT id FROM "PageVersion" x
+             (SELECT id FROM "PublicPageVersion" x
               WHERE x."pageId" = pv."pageId" AND (x."validFrom", x.id) < (pv."validFrom", pv.id)
               ORDER BY x."validFrom" DESC, x.id DESC LIMIT 1) AS "previousPvId",
              pv."validFrom" AS "pvValidFrom"
-      FROM "PageVersion" pv
+      FROM "PublicPageVersion" pv
       WHERE pv.id = ANY(${pageVersionIds}::int[])
     `;
     const allPvIds: number[] = Array.from(new Set(pvPairs.flatMap(p => {
@@ -232,8 +232,8 @@ export class UserFollowActivityJob {
           SELECT ${f.id}, ${f.followerId}, ${e.targetUserId}, ${e.pageId}, ${e.type}, ${e.attributionId}, ${e.pageVersionId}, ${now}, ${now}
           WHERE NOT EXISTS (
             SELECT 1 FROM "UserActivityAlert" existing
-            JOIN "PageVersion" existing_pv ON existing_pv.id = existing."pageVersionId"
-            JOIN "PageVersion" incoming_pv ON incoming_pv.id = ${e.pageVersionId}
+            JOIN "PublicPageVersion" existing_pv ON existing_pv.id = existing."pageVersionId"
+            JOIN "PublicPageVersion" incoming_pv ON incoming_pv.id = ${e.pageVersionId}
             WHERE existing."followId" = ${f.id} AND existing."pageId" = ${e.pageId}
               AND existing.type IN ('ATTRIBUTION', 'ATTRIBUTION_REMOVED')
               AND ((existing_pv."validFrom", existing_pv.id) > (incoming_pv."validFrom", incoming_pv.id)

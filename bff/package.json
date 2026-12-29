@@ -10,6 +10,7 @@
     "lint": "node ../scripts/service-bin-runner.mjs bff eslint \"src/**/*.{ts,js}\"",
     "start": "node ../scripts/service-runner.mjs bff start",
     "test": "node ../scripts/service-bin-runner.mjs bff jest",
+    "moderation": "node ../scripts/service-bin-runner.mjs bff tsx scripts/moderation.ts",
     "profile:search": "node scripts/profile-search.mjs",
     "latency:search": "node scripts/profile-bff-latency.mjs",
     "probe": "node scripts/probe-bff.mjs",

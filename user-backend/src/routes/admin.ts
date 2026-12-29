@@ -61,6 +61,13 @@ export async function deleteAccountWithCollectionPin(
 export function adminRouter() {
   const router = Router();
 
+  // BFF-owned moderation data uses this session check and the same admin allowlist.
+  router.get('/session', requireAdmin, (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!req.authUser) return res.status(401).json({ error: 'unauthenticated' });
+    res.json({ ok: true, id: req.authUser.id });
+  });
+
   // List user accounts (admin-only)
   router.get('/accounts', requireAdmin, async (req, res, next) => {
     try {

@@ -420,7 +420,7 @@ export class PageMetricMonitorJob {
           w."thresholdValue" AS "thresholdValue",
           pv."commentCount" AS "currentValue"
         FROM "PageMetricWatch" w
-        JOIN "PageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
+        JOIN "PublicPageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
         WHERE w.metric = 'COMMENT_COUNT'::"PageMetricType"
           AND w."source" = ${AUTO_WATCH_SOURCE}
           AND (w."mutedAt" IS NULL)
@@ -561,7 +561,7 @@ export class PageMetricMonitorJob {
           pv."voteCount" AS "currentValue",
           w."config" AS "config"
         FROM "PageMetricWatch" w
-        JOIN "PageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
+        JOIN "PublicPageVersion" pv ON pv."pageId" = w."pageId" AND pv."validTo" IS NULL
         WHERE w.metric = 'VOTE_COUNT'::"PageMetricType"
           AND w."source" = ${AUTO_WATCH_SOURCE}
           AND (w."mutedAt" IS NULL)
@@ -762,8 +762,8 @@ export class PageMetricMonitorJob {
         SELECT pv."pageId" AS "pageId",
                COALESCE(r."userId", ru.id) AS "userId",
                COUNT(*)::int AS "count"
-        FROM "Revision" r
-        JOIN "PageVersion" pv ON pv.id = r."pageVersionId"
+        FROM "PublicRevision" r
+        JOIN "PublicPageVersion" pv ON pv.id = r."pageVersionId"
         LEFT JOIN "User" ru ON ru."wikidotId" = r."wikidotId"
         WHERE pv."pageId" = ANY(${pageIdArray})
           AND pv."validTo" IS NULL
@@ -785,7 +785,7 @@ export class PageMetricMonitorJob {
         SELECT DISTINCT pv."pageId" AS "pageId",
                a."userId" AS "userId"
         FROM effective_attributions a
-        JOIN "PageVersion" pv ON pv.id = a."pageVerId"
+        JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
         WHERE pv."pageId" = ANY(${pageIdArray})
           AND pv."validTo" IS NULL
           AND pv."isDeleted" = false

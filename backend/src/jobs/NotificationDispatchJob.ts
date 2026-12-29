@@ -1259,10 +1259,10 @@ async function collectCandidates(
     SELECT pa.id, pa.metric::text AS metric, pa."newValue", pa."diffValue", pa."detectedAt",
            pw."userId", p."wikidotId" AS "pageWikidotId", p."currentUrl" AS "pageUrl",
            pv.title AS "pageTitle", pv."alternateTitle" AS "pageAlternateTitle"
-    FROM "PageMetricAlert" pa
+    FROM "PublicPageMetricAlert" pa
     JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
-    JOIN "Page" p ON p.id = pa."pageId"
-    LEFT JOIN "PageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
+    JOIN "PublicPage" p ON p.id = pa."pageId"
+    LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
     WHERE pw."userId" = ANY(${userIds}::int[])
       AND pa."detectedAt" > ${since}
       AND pa."acknowledgedAt" IS NULL
@@ -1297,9 +1297,9 @@ async function collectCandidates(
            pv.title AS "pageTitle", pv."alternateTitle" AS "pageAlternateTitle",
            ua."targetUserId" AS "targetUserId",
            tu."displayName" AS "targetName"
-    FROM "UserActivityAlert" ua
-    JOIN "Page" p ON p.id = ua."pageId"
-    LEFT JOIN "PageVersion" pv ON pv."pageId" = ua."pageId" AND pv."validTo" IS NULL
+    FROM "PublicUserActivityAlert" ua
+    JOIN "PublicPage" p ON p.id = ua."pageId"
+    LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = ua."pageId" AND pv."validTo" IS NULL
     LEFT JOIN "User" tu ON tu.id = ua."targetUserId"
     WHERE ua."followerId" = ANY(${userIds}::int[])
       AND ua."detectedAt" > ${since}
@@ -1326,7 +1326,7 @@ async function collectCandidates(
   const forumRows = await prisma.$queryRaw<Row[]>`
     SELECT fa.id, fa.type::text AS type, fa."detectedAt", fa."recipientUserId",
            fa."actorName", fa."postTitle", fa."postExcerpt", fa."threadId"
-    FROM "ForumInteractionAlert" fa
+    FROM "PublicForumInteractionAlert" fa
     WHERE fa."recipientUserId" = ANY(${userIds}::int[])
       AND fa."detectedAt" > ${since}
       AND fa."acknowledgedAt" IS NULL

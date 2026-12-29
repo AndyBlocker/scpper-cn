@@ -16,6 +16,15 @@
         <div class="rounded-xl border border-neutral-200/80 bg-white/80 p-4 dark:border-neutral-800/70 dark:bg-neutral-900/70">
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
+              <h2 class="text-base font-semibold text-neutral-900 dark:text-neutral-100">内容管理</h2>
+              <p class="text-sm text-neutral-500 dark:text-neutral-400">隐藏页面或修订，预览影响范围并管理历史规则。</p>
+            </div>
+            <NuxtLink to="/admin/moderation" class="inline-flex items-center justify-center rounded-lg bg-[rgb(var(--accent-strong))] px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-[var(--g-accent)]">前往内容管理</NuxtLink>
+          </div>
+        </div>
+        <div class="rounded-xl border border-neutral-200/80 bg-white/80 p-4 dark:border-neutral-800/70 dark:bg-neutral-900/70">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
               <h2 class="text-base font-semibold text-neutral-900 dark:text-neutral-100">抽卡管理</h2>
               <p class="text-sm text-neutral-500 dark:text-neutral-400">配置卡池、维护卡片并批量调整抽卡权重。</p>
             </div>

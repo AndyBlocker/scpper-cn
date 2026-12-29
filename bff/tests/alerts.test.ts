@@ -3,6 +3,11 @@ import { createServer } from '../src/start';
 
 const queryMock = jest.fn();
 
+// This suite mocks route-specific queries. Policy and cache epochs use separate integration tests.
+jest.mock('../src/web/utils/contentVisibility', () => ({
+  contentVisibility: () => (_req: unknown, _res: unknown, next: () => void) => next()
+}));
+
 jest.mock('pg', () => ({
   Pool: jest.fn().mockImplementation(() => ({
     query: queryMock

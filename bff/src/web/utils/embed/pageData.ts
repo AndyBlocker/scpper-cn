@@ -28,7 +28,7 @@ async function resolvePageBadgeVersion(
 ): Promise<{ pageId: number; versionId: number; fromDeleted: boolean; firstPublishedAt: Date | null } | null> {
   const pageRes = await pool.query(
     `SELECT id, "firstPublishedAt"
-       FROM "Page"
+       FROM "PublicPage"
       WHERE "wikidotId" = $1
       LIMIT 1`,
     [wikidotId]
@@ -41,7 +41,7 @@ async function resolvePageBadgeVersion(
 
   const currentRes = await pool.query(
     `SELECT id, "isDeleted"
-       FROM "PageVersion"
+       FROM "PublicPageVersion"
       WHERE "pageId" = $1 AND "validTo" IS NULL
       ORDER BY id DESC
       LIMIT 1`,
@@ -55,7 +55,7 @@ async function resolvePageBadgeVersion(
   if (!versionId || currentDeleted) {
     const fallbackRes = await pool.query(
       `SELECT id
-         FROM "PageVersion"
+         FROM "PublicPageVersion"
         WHERE "pageId" = $1 AND "isDeleted" = false
         ORDER BY "validFrom" DESC NULLS LAST, id DESC
         LIMIT 1`,
@@ -87,7 +87,7 @@ export async function loadPageBadgeData(
        COALESCE(pv."voteCount", 0)::int AS "voteCount",
        ps.wilson95,
        ps.controversy
-     FROM "PageVersion" pv
+     FROM "PublicPageVersion" pv
      LEFT JOIN "PageStats" ps ON ps."pageVersionId" = pv.id
      WHERE pv.id = $1
      LIMIT 1`,
@@ -116,7 +116,7 @@ export async function loadPageVotingSeries(
 ): Promise<VotingSeries | null> {
   const { rows } = await pool.query(
     `SELECT "votingTimeSeriesCache" AS cache
-     FROM "Page"
+     FROM "PublicPage"
      WHERE "wikidotId" = $1`,
     [wikidotId]
   );

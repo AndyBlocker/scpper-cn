@@ -349,11 +349,11 @@ export function alertsRouter(pool: Pool, redis: RedisClientType | null) {
             pv.title AS "pageTitle",
             pv."alternateTitle" AS "pageAlternateTitle",
             pw."source"
-          FROM "PageMetricAlert" pa
+          FROM "PublicPageMetricAlert" pa
           JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
           JOIN "User" u ON u.id = pw."userId"
-          JOIN "Page" p ON p.id = pa."pageId"
-          LEFT JOIN "PageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
+          JOIN "PublicPage" p ON p.id = pa."pageId"
+          LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
           WHERE u."wikidotId" = $1
             AND pa."metric" = $2::"PageMetricType"
             ${unreadOnly ? 'AND pa."acknowledgedAt" IS NULL' : ''}
@@ -363,7 +363,7 @@ export function alertsRouter(pool: Pool, redis: RedisClientType | null) {
 
         const unreadQuery = `
           SELECT COUNT(*)::int AS count
-          FROM "PageMetricAlert" pa
+          FROM "PublicPageMetricAlert" pa
           JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
           JOIN "User" u ON u.id = pw."userId"
           WHERE u."wikidotId" = $1
@@ -778,7 +778,7 @@ export function alertsRouter(pool: Pool, redis: RedisClientType | null) {
           SELECT COUNT(*)::int AS count
           FROM (
             SELECT DISTINCT pa."pageId"
-            FROM "PageMetricAlert" pa
+            FROM "PublicPageMetricAlert" pa
             JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
             JOIN "User" u ON u.id = pw."userId"
             WHERE u."wikidotId" = $1
@@ -792,7 +792,7 @@ export function alertsRouter(pool: Pool, redis: RedisClientType | null) {
       const groupRows = await readPool.query<{ pageId: number; updatedAt: string }>(
         `
           SELECT pa."pageId" AS "pageId", MAX(pa."detectedAt") AS "updatedAt"
-          FROM "PageMetricAlert" pa
+          FROM "PublicPageMetricAlert" pa
           JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
           JOIN "User" u ON u.id = pw."userId"
           WHERE u."wikidotId" = $1
@@ -825,11 +825,11 @@ export function alertsRouter(pool: Pool, redis: RedisClientType | null) {
             pv.title AS "pageTitle",
             pv."alternateTitle" AS "pageAlternateTitle",
             pw."source"
-          FROM "PageMetricAlert" pa
+          FROM "PublicPageMetricAlert" pa
           JOIN "PageMetricWatch" pw ON pw.id = pa."watchId"
           JOIN "User" u ON u.id = pw."userId"
-          JOIN "Page" p ON p.id = pa."pageId"
-          LEFT JOIN "PageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
+          JOIN "PublicPage" p ON p.id = pa."pageId"
+          LEFT JOIN "PublicPageVersion" pv ON pv."pageId" = pa."pageId" AND pv."validTo" IS NULL
           WHERE u."wikidotId" = $1
             AND pa."acknowledgedAt" IS NULL
             AND pa."pageId" = ANY($2::int[])

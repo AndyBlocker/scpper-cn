@@ -260,8 +260,8 @@ export function internalRouter() {
              pv."pageId" AS "pageId"
            FROM "Attribution" a
            JOIN matched_users mu ON mu.id = a."userId"
-           JOIN "PageVersion" pv ON pv.id = a."pageVerId"
-           LEFT JOIN "Page" p ON p.id = pv."pageId"
+           JOIN "PublicPageVersion" pv ON pv.id = a."pageVerId"
+           LEFT JOIN "PublicPage" p ON p.id = pv."pageId"
            WHERE COALESCE(pv."wikidotId", p."wikidotId") IS NOT NULL
          )
          SELECT "wikidotId", "pageId"
