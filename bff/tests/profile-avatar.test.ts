@@ -27,9 +27,10 @@ test('the full BFF stack guards direct and legacy avatars before proxying', asyn
   try {
     process.env.AVATAR_AGENT_BASE_URL = 'http://127.0.0.1:' + (upstream.address() as AddressInfo).port;
     const app = await createServer();
-    for (const path of ['/avatar/42', '/avatar/%34%32?x=1', '/avatar/00042']) {
+    for (const path of ['/avatar/42', '/avatar/%34%32?x=1', '/avatar/00042', '/avatar//42', '/avatar/%2F42']) {
       await request(app).get(path).expect(404);
     }
+    await request(app).head('/avatar//42').expect(404);
     for (const path of ['/css-proxy', '/api/css-proxy']) {
       for (const query of ['userid=42', 'userid=7&amp;userid=42']) {
         const url = 'https://www.wikidot.com/avatar.php?' + query;

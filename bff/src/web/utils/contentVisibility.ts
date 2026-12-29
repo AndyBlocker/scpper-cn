@@ -43,6 +43,11 @@ export function contentVisibility(pool: Pool): RequestHandler {
       } catch {
         return res.status(400).json({ error: 'invalid_path' });
       }
+      // Forward only the avatar agent's single-segment paths. In particular,
+      // proxy path normalization must never turn an unchecked //ID into /ID.
+      if (/^\/avatar(?:\/|$)/i.test(path) && !/^\/avatar\/(?:default|\d+)\/?$/i.test(path)) {
+        return res.status(404).json({ error: 'not_found' });
+      }
       // /users/:id and /stats/users/:id/daily use local IDs. Other profile
       // resources take a Wikidot ID, which is a separate number space.
       const internal = /^\/(?:users\/(\d+)\/?$|stats\/users\/(\d+)\/daily\/?$)/i.exec(path);
