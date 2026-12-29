@@ -32,6 +32,7 @@ function withThreadSourceUrl<T extends Record<string, any>>(thread: T): T & { so
 }
 
 function withPostSourceUrl<T extends Record<string, any>>(post: T): T & { sourceThreadUrl: string | null; sourcePostUrl: string | null } {
+  if (post.isHidden) return { ...post, sourceThreadUrl: null, sourcePostUrl: null };
   const sourceThreadUrl = buildThreadSourceUrl(post?.threadId);
   return {
     ...post,
@@ -188,45 +189,37 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
             LEFT JOIN "User" u ON u."wikidotId" = t."createdByWikidotId"
             WHERE t.id = $1 AND t."isDeleted" = false
           `, [threadId]),
-          // floor：线程内全局楼层号（按时间序，#1=最早），用窗口函数对【整个线程】计算后再分页，
-          // 故跨页稳定、与树形 DFS 显示顺序解耦（修 #114 楼层错位）。
-          // parentCreatedByName/parentFloor：父帖快照，自连接同一 CTE 取得，使父帖即便在别的页
-          // 也能渲染"回复 @某人 #楼层"，不再静默丢失上下文（修 #114 跨页孤儿）。
-          // ordered 只携带【轻字段】(排名/父帖快照所需)对整线程算全局楼层 floor，自连接取父帖
-          // 快照后分页；正文 textHtml/title 等大字段只对分页后的 50 行 JOIN 回 ForumPost，避免
-          // 热门长帖每次翻页都物化全线程正文。
+          // Keep the original floor, paging and reply tree even for a moderated
+          // post. Authors and content (including cross-page parent names) may
+          // only be read from the filtered view, after limiting to this page.
           readPool.query(`
             WITH ordered AS (
-              SELECT id, "parentId", "createdByName", "createdAt",
+              SELECT id, "threadId", "parentId", "createdAt",
                      (ROW_NUMBER() OVER (ORDER BY "createdAt" ASC NULLS LAST, id ASC))::int AS floor
-              FROM "PublicForumPost"
+              FROM "ForumPostSlot"
               WHERE "threadId" = $1
-            ),
-            page AS (
-              SELECT o.id, o.floor,
-                     par."createdByName" AS "parentCreatedByName",
-                     par.floor AS "parentFloor"
+            ), page AS (
+              SELECT o.*, par.floor AS "parentFloor"
               FROM ordered o
               LEFT JOIN ordered par ON par.id = o."parentId"
               ORDER BY o."createdAt" ${order} NULLS LAST, o.id ${order}
               LIMIT $2 OFFSET $3
             )
-            SELECT fp.id, fp."threadId", fp."parentId", fp.title, fp."textHtml", fp."createdByName",
+            SELECT pg.id, pg."threadId", pg."parentId", pg.floor, pg."parentFloor",
+                   (fp.id IS NULL) AS "isHidden", fp.title, fp."textHtml", fp."createdByName",
                    fp."createdByWikidotId", fp."createdByType", fp."createdAt", fp."editedAt", fp."isDeleted",
-                   pg.floor,
-                   pg."parentCreatedByName",
-                   pg."parentFloor",
-                   -- #117/#118：每帖作者的当前显示名 + 是否可关联到本站用户。
+                   parent."createdByName" AS "parentCreatedByName",
                    COALESCE(u."displayName", fp."createdByName") AS "authorDisplayName",
                    (u.id IS NOT NULL) AS "authorExists"
             FROM page pg
-            JOIN "PublicForumPost" fp ON fp.id = pg.id
+            LEFT JOIN "PublicForumPost" fp ON fp.id = pg.id
+            LEFT JOIN "PublicForumPost" parent ON parent.id = fp."parentId" AND parent."threadId" = pg."threadId"
             LEFT JOIN "User" u ON u."wikidotId" = fp."createdByWikidotId"
-            ORDER BY fp."createdAt" ${order} NULLS LAST, fp.id ${order}
+            ORDER BY pg."createdAt" ${order} NULLS LAST, pg.id ${order}
           `, [threadId, limit, offset]),
           readPool.query(`
             SELECT COUNT(*)::int AS total
-            FROM "PublicForumPost"
+            FROM "ForumPostSlot"
             WHERE "threadId" = $1
           `, [threadId]),
         ]);
@@ -462,7 +455,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
               ROW_NUMBER() OVER (
                 ORDER BY p."createdAt" ${order} NULLS LAST, p.id ${order}
               ) - 1 AS position
-            FROM "PublicForumPost" p
+            FROM "ForumPostSlot" p
             JOIN target t ON t."threadId" = p."threadId"
           )
           SELECT

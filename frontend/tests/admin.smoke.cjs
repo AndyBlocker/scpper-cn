@@ -31,6 +31,11 @@ async function run() {
         overview: { totalUsers: 1, boundUsers: 1, pendingUsers: 0 }
       })
       if (path === '/admin/events') return json({ items: [{ id: 'a', title: '活动样例', startsAt: date, endsAt: date, isPublished: false }] })
+      if (path === '/forums/threads/72') return json({ posts: [{ id: 74, floor: 2 }] })
+      if (path === '/admin/moderation/preview') return json({
+        postId: 74, threadId: 72, author: '本人', label: '讨论', replies: 1, excerpt: '<b>纯文本</b>'
+      })
+      if (path === '/admin/moderation' && request.method() === 'POST') return json({ id: 12 }, 201)
       if (path === '/admin/moderation') return json({ items: [], total: 0 })
       if (path === '/admin/moderation/forum/preview') return json({
         items: [0, 1, 0].map((others, i) => ({
@@ -61,6 +66,16 @@ async function run() {
     await button('确认隐藏').click()
     await page.getByText('隐藏规则已生效。').waitFor()
     assert.deepEqual(requests.find(r => r.path.endsWith('/apply')).body, { authorId: 22001, threadIds: [1], reason: '测试' })
+    await button('新增规则').click()
+    await page.getByRole('radio', { name: /单条回复/ }).check()
+    await page.getByLabel('回复 ID 或链接').fill('/forums/t/72#2')
+    await page.getByLabel('管理原因').fill('复核单条回复')
+    await button('预览影响范围').click()
+    await dialog.getByText(/<b>纯文本<\/b>/).waitFor()
+    await button('确认隐藏').click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.deepEqual(requests.find(r => r.path === '/admin/moderation' && r.method === 'POST').body,
+      { type: 'FORUM_POST', forumPostId: 74, reason: '复核单条回复' })
     await go('/events')
     await page.getByText('活动样例').waitFor()
     await button('编辑').click()

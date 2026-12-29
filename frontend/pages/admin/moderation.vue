@@ -17,7 +17,7 @@
         <select v-model="scope" aria-label="规则类型" class="ad-input" @change="search">
           <option value="">全部类型</option><option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option>
         </select>
-        <input v-model.trim="query" type="search" aria-label="目标 ID" placeholder="页面、用户、修订或讨论串 ID" class="ad-input ad-grow" inputmode="numeric">
+        <input v-model.trim="query" type="search" aria-label="目标 ID" placeholder="页面、用户、修订、讨论串或回复 ID" class="ad-input ad-grow" inputmode="numeric">
         <button class="ad-btn">查找</button>
         <button v-if="filter || query || scope" type="button" class="ad-btn" @click="reset">重置</button>
       </form>
@@ -56,11 +56,23 @@
               <span><strong>{{ labels[choice.type] }}</strong><small class="block">{{ choice.hint }}</small></span>
             </label>
           </div>
-          <label class="ad-field">{{ type === 'USER_REVISION' ? 'Wikidot 用户 ID 或用户链接' : 'Wikidot 页面 ID 或页面链接' }}
+          <label v-if="type === 'FORUM_POST'" class="ad-field">回复 ID 或链接
+            <input v-model.trim="input" class="ad-input" placeholder="回复 ID、本站楼层链接或 Wikidot 原帖链接">
+            <small>可在讨论串点击楼层号复制链接。直接输入数字时请填回复 ID，不能填楼层号。</small>
+          </label>
+          <label v-else class="ad-field">{{ type === 'USER_REVISION' ? 'Wikidot 用户 ID 或用户链接' : 'Wikidot 页面 ID 或页面链接' }}
             <input v-model.trim="input" class="ad-input" :placeholder="type === 'USER_REVISION' ? '用户 ID 或 /user/…' : '页面 ID 或 /page/…'">
           </label>
           <label v-if="type === 'REVISION'" class="ad-field">Wikidot 修订 ID<input v-model.trim="revision" class="ad-input" inputmode="numeric"></label>
-          <div v-if="preview" class="ad-msg" role="status">
+          <div v-if="postPreview" class="ad-msg ad-stack tight" role="status">
+            <strong>{{ postPreview.label }} · 讨论串 #{{ postPreview.threadId }}</strong>
+            <span>回复 #{{ postPreview.postId }} · {{ postPreview.author || '未知作者' }} · {{ adminDate(postPreview.createdAt, true) }}</span>
+            <p v-if="postPreview.title || postPreview.excerpt" class="line-clamp-5">{{ postPreview.title }} {{ postPreview.excerpt }}</p>
+            <p v-if="postPreview.hidden" class="ad-msg bad">该回复已有生效规则。</p>
+            <p v-else-if="postPreview.threadHidden">所属讨论串已隐藏。新增单条规则后，整串恢复时仍会屏蔽该回复。</p>
+            <p>该楼层将显示隐藏提示，保留 {{ postPreview.replies }} 条直接跟帖。其他人手动引用的内容需另行处理。</p>
+          </div>
+          <div v-else-if="preview" class="ad-msg" role="status">
             <strong>{{ preview.label || '未命名' }} · #{{ id }}</strong>
             <p>匹配 {{ preview.pages }} 个页面、{{ preview.revisions }} 条修订，已按页面和修订 ID 去重，含已隐藏记录。</p>
             <p>{{ type === 'PAGE' ? '详情与历史链接将返回 404。' : '当前正文保持公开。如正文也需隐藏，请设置整页规则。' }}</p>
@@ -103,7 +115,7 @@
       <template #footer>
         <button class="ad-btn" :disabled="busy" @click="close">取消</button>
         <button v-if="dialog === 'revoke'" class="ad-btn primary" :disabled="busy" @click="revoke">确认解除</button>
-        <button v-else class="ad-btn primary" :disabled="busy || !reason.trim() || (dialog === 'forum' ? !selected.length : !input)" @click="submit">{{ preview || confirmed ? '确认隐藏' : '预览影响范围' }}</button>
+        <button v-else class="ad-btn primary" :disabled="busy || postPreview?.hidden || !reason.trim() || (dialog === 'forum' ? !selected.length : !input)" @click="submit">{{ preview || postPreview || confirmed ? '确认隐藏' : '预览影响范围' }}</button>
       </template>
     </AdminDialog>
   </section>
@@ -111,19 +123,20 @@
 
 <script setup lang="ts">
 import { MessagesSquare, Plus, ShieldCheck } from 'lucide-vue-next'
-import { adminDate, adminId } from '~/utils/admin'
+import { adminDate, adminId, adminPostTarget } from '~/utils/admin'
 useHead({ title: '内容管理 · 管理中心' })
 const route = useRoute()
 const { api, load, save, busy, loading, error, notice } = useAdmin()
 const base = '/admin/moderation'
 const states = { active: '生效中', revoked: '已解除', all: '全部' }
-const labels = { PAGE: '整个页面', USER_REVISION: '用户的全部修订', REVISION: '单条修订', FORUM_THREAD: '讨论串' }
+const labels = { PAGE: '整个页面', USER_REVISION: '用户的全部修订', REVISION: '单条修订', FORUM_THREAD: '讨论串', FORUM_POST: '单条回复' }
 const choices = [
+  { type: 'FORUM_POST', hint: '仅屏蔽这条回复的作者、标题和正文，保留原楼层与跟帖。' },
   { type: 'PAGE', hint: '隐藏页面、历史版本、源码和关联讨论。' },
   { type: 'USER_REVISION', hint: '隐藏过去和今后的编辑，保留用户资料、投票及署名。' },
   { type: 'REVISION', hint: '仅隐藏该页面指定修订的所有快照和关联修订源码。' }
 ] as const
-type Rule = { id: number; type: keyof typeof labels; pageWikidotId?: number; revisionWikidotId?: number; userWikidotId?: number; forumThreadId?: number; reason: string; createdAt: string; createdBy: string; revokedAt?: string; revokedBy?: string }
+type Rule = { id: number; type: keyof typeof labels; pageWikidotId?: number; revisionWikidotId?: number; userWikidotId?: number; forumThreadId?: number; forumPostId?: number; reason: string; createdAt: string; createdBy: string; revokedAt?: string; revokedBy?: string }
 type Thread = { id: number; title: string; category: string; createdAt: string; linked: boolean; posts: number; others: number; isDeleted: boolean; hidden: boolean }
 type Result<T> = { items: T[]; total: number }
 const state = ref<keyof typeof states>('active')
@@ -140,6 +153,11 @@ const input = ref('')
 const revision = ref('')
 const reason = ref('')
 const preview = ref<{ label: string; pages: number; revisions: number }>()
+type PostPreview = {
+  postId: number; threadId: number; label: string; author?: string; createdAt?: string
+  title?: string; excerpt?: string; replies: number; hidden: boolean; threadHidden: boolean
+}
+const postPreview = ref<PostPreview>()
 const byAuthor = ref(true)
 const selected = ref<number[]>([])
 const confirmed = ref(false)
@@ -155,6 +173,7 @@ const id = computed(() => {
 })
 function describe(r: Rule) {
   if (r.type === 'USER_REVISION') return '用户 #' + r.userWikidotId + ' 的全部修订'
+  if (r.type === 'FORUM_POST') return '讨论串回复 #' + r.forumPostId
   if (r.type === 'FORUM_THREAD') return '讨论串 #' + r.forumThreadId
   return '页面 #' + r.pageWikidotId + (r.revisionWikidotId ? ' · 修订 #' + r.revisionWikidotId : '')
 }
@@ -172,7 +191,7 @@ function search() {
 }
 function reset() { query.value = scope.value = ''; search() }
 function clear() {
-  preview.value = forum.value = undefined
+  preview.value = forum.value = postPreview.value = undefined
   selected.value = []
   confirmed.value = false
   error.value = ''
@@ -198,14 +217,34 @@ function lookup(start: number) {
     forum.value = await api<Result<Thread>>(base + '/forum/preview', { method: 'POST', body: { ...body, offset: start } })
   })
 }
+async function previewPost() {
+  const target = adminPostTarget(input.value)
+  if (!target) { error.value = '请填写有效的回复 ID 或带楼层号的讨论链接。'; return }
+  let postId = target.postId
+  if (target.floor && target.threadId) {
+    // Resolve the floor once. Confirm using only the reviewed stable post ID.
+    const page = await api<{ posts: { id: number; floor: number }[] }>('/forums/threads/' + target.threadId, {
+      params: { order: 'asc', limit: 1, page: target.floor }
+    })
+    if (page.posts[0]?.floor === target.floor) postId = page.posts[0].id
+  }
+  if (!postId) { error.value = '讨论串中没有这个楼层。'; return }
+  const result = await api<PostPreview>(base + '/preview', { method: 'POST', body: { type: 'FORUM_POST', forumPostId: postId } })
+  if (target.threadId && result.threadId !== target.threadId) { error.value = '该回复不属于指定讨论串。'; return }
+  postPreview.value = result
+}
 function submit() {
-  if (!id.value) { error.value = '请检查 ID 或链接。'; return }
+  if (type.value !== 'FORUM_POST' && !id.value) { error.value = '请检查 ID 或链接。'; return }
   const why = reason.value.trim()
   return save(async () => {
     try {
       if (dialog.value === 'forum') {
         if (!confirmed.value) { confirmed.value = true; return }
         await api(base + '/forum/apply', { method: 'POST', body: { authorId: byAuthor.value ? id.value : undefined, threadIds: selected.value, reason: why } })
+      } else if (type.value === 'FORUM_POST') {
+        if (!postPreview.value) return await previewPost()
+        if (postPreview.value.hidden) return
+        await api(base, { method: 'POST', body: { type: type.value, forumPostId: postPreview.value.postId, reason: why } })
       } else {
         const rev = adminId(revision.value)
         if (type.value === 'REVISION' && !rev) { error.value = '请输入修订 ID。'; return }

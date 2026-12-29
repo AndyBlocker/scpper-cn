@@ -5,9 +5,9 @@ import { addRule, inspectTarget, listRules, parseTarget, revokeRule, validId } f
 
 const usage = [
   'npm run moderation -- list [offset]',
-  'npm run moderation -- preview PAGE|USER_REVISION <wikidotId>',
+  'npm run moderation -- preview PAGE|USER_REVISION|FORUM_POST <wikidotId>',
   'npm run moderation -- preview REVISION <pageWikidotId> <revisionWikidotId>',
-  'npm run moderation -- add PAGE|USER_REVISION <wikidotId> "<reason>"',
+  'npm run moderation -- add PAGE|USER_REVISION|FORUM_POST <wikidotId> "<reason>"',
   'npm run moderation -- add REVISION <pageWikidotId> <revisionWikidotId> "<reason>"',
   'npm run moderation -- revoke <ruleId>'
 ].join('\n');
@@ -22,7 +22,9 @@ async function main(pool: pg.Pool, [action, type, id, ...args]: string[]) {
     if (!rule) throw new Error('Rule is missing or already revoked');
     return rule;
   }
-  const target = parseTarget(type === 'USER_REVISION'
+  const target = parseTarget(type === 'FORUM_POST'
+    ? { type, forumPostId: Number(id) }
+    : type === 'USER_REVISION'
     ? { type, userWikidotId: Number(id) }
     : { type, pageWikidotId: Number(id), revisionWikidotId: type === 'REVISION' ? Number(args.shift()) : undefined });
   if (!target || !['add', 'preview'].includes(action) || args.length !== Number(action === 'add')) {

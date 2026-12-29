@@ -45,7 +45,7 @@ describe('moderation access and input validation', () => {
     const options = (global.fetch as jest.Mock).mock.calls[0][1];
     expect(options.headers.get('cookie')).toBe('session=valid');
     expect(options.headers.get('x-scpper-expected-user-id')).toBe('operator');
-    expect(query.mock.calls[1][1]).toEqual(['PAGE', 7, null, null, 'reviewed', 'operator']);
+    expect(query.mock.calls[1][1]).toEqual(['PAGE', 7, null, null, null, 'reviewed', 'operator']);
   });
 
   test('malformed sessions and non-JSON writes fail closed', async () => {
@@ -62,6 +62,10 @@ describe('moderation access and input validation', () => {
     { type: 'PAGE', pageWikidotId: 7, userWikidotId: 8 },
     { type: 'REVISION', revisionWikidotId: 7 },
     { type: 'REVISION', pageWikidotId: 7, revisionWikidotId: '3' },
+    { type: 'FORUM_POST', forumPostId: 0 },
+    { type: 'FORUM_POST', forumPostId: 4, forumThreadId: 3 },
+    { type: 'FORUM_POST', forumPostId: 4, pageWikidotId: 1 },
+    { type: 'PAGE', pageWikidotId: 1, forumPostId: 4 },
     { type: 'USER', userWikidotId: 7 }
   ])('rejects an ambiguous or invalid target %j', input => expect(parseTarget(input)).toBeNull());
 });

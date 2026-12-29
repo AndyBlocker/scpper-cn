@@ -220,6 +220,60 @@ suite('content moderation on PostgreSQL', () => {
     expect((await get(path)).body.total).toBe(4);
   });
 
+  test('a single hidden reply keeps its floor but cannot leak into discovery or cross-page replies', async () => {
+    await client.query(`
+      INSERT INTO "ForumCategory" (id, title, "updatedAt") VALUES (71, 'Test', now());
+      INSERT INTO "ForumThread" (id, "categoryId", title, "postCount", "updatedFieldAt")
+        VALUES (72, 71, 'moderation-test', 3, now());
+      INSERT INTO "ForumPost" (id, "threadId", "parentId", title, "textHtml", "createdByName", "createdByWikidotId", "createdAt")
+        VALUES (73, 72, NULL, 'start', 'root', 'Root', 22002, now()),
+               (74, 72, 73, 'secret-title', '<p>hiddenphrase</p>', 'secret-author', 22001, now()),
+               (75, 72, 74, 'follow-up', 'safe', 'Child', 22002, now());
+      INSERT INTO "ForumInteractionAlert" ("recipientUserId", type, "postId", "parentPostId", "threadId", "postExcerpt")
+        VALUES (22, 'DIRECT_REPLY', 74, 73, 72, 'hiddenphrase'), (21, 'DIRECT_REPLY', 75, 74, 72, 'safe');
+    `);
+    const target = { type: 'FORUM_POST', forumPostId: 74, reason: 'reviewed' };
+    const thread = '/forums/threads/72';
+    const locate = '/forums/posts/75/locate?limit=1';
+    const searches = ['/forums/search?q=hiddenphrase', '/search/forums?query=hiddenphrase'];
+    await post('/preview', { ...target, forumPostId: 9999 }).expect(404);
+    expect((await post('/preview', target).expect(200)).body).toMatchObject({
+      postId: 74, threadId: 72, author: 'secret-author', replies: 1, hidden: false
+    });
+    expect((await get(thread)).body.posts[2].parentCreatedByName).toBe('secret-author');
+    expect((await get(locate)).body.page).toBe(3);
+    for (const path of searches) expect((await get(path).expect(200)).body.total).toBe(1);
+    const before = (await get('/forums/users/22001/posts')).body.total;
+    const active = (await post('', target).expect(201)).body;
+    await post('', target).expect(409);
+    expect((await get(admin + '?type=FORUM_POST&targetId=74')).body.items).toHaveLength(1);
+    const result = (await get(thread).expect(200)).body;
+    expect(result.total).toBe(3);
+    expect(result.posts[1]).toMatchObject({ id: 74, floor: 2, isHidden: true, sourcePostUrl: null,
+      sourceThreadUrl: null, title: null, textHtml: null, authorDisplayName: null, createdByWikidotId: null });
+    expect(JSON.stringify(result)).not.toMatch(/secret-|hiddenphrase/);
+    expect((await get(thread + '?limit=1&page=3')).body.posts[0]).toMatchObject({
+      id: 75, floor: 3, parentId: 74, parentFloor: 2, parentCreatedByName: null, textHtml: 'safe'
+    });
+    await get('/forums/posts/74/locate').expect(404);
+    expect((await get(locate)).body.page).toBe(3);
+    expect((await get(locate + '&order=desc')).body.page).toBe(1);
+    for (const path of searches) expect((await get(path)).body.total).toBe(0);
+    expect((await get('/forums/users/22001/posts')).body.total).toBe(before - 1);
+    expect((await get('/forums/recent-posts')).text).not.toContain('hiddenphrase');
+    const alerts = () => client.query('SELECT id FROM "PublicForumInteractionAlert" WHERE "threadId"=72');
+    expect((await alerts()).rowCount).toBe(0);
+    const sibling = (await post('', { ...target, forumPostId: 73 }).expect(201)).body;
+    const whole = (await post('/forum/apply', { threadIds: [72], reason: 'reviewed' }).expect(201)).body.items[0];
+    await revoke(sibling.id);
+    await get(thread).expect(404);
+    await revoke(whole.id);
+    expect((await get(thread)).body.posts.map((p: { isHidden: boolean }) => p.isHidden)).toEqual([false, true, false]);
+    await revoke(active.id);
+    expect((await get(thread)).body.posts[1].textHtml).toBe('<p>hiddenphrase</p>');
+    expect((await alerts()).rowCount).toBe(2);
+  });
+
   test('user rules apply to future imports and hide old activity alerts while preserving attribution', async () => {
     await client.query(`
       INSERT INTO "UserFollow" (id, "followerId", "targetUserId") VALUES (51, 22, 21);

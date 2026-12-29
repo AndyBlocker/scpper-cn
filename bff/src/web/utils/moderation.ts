@@ -1,7 +1,8 @@
 import type { Pool } from 'pg';
 
 export type ModerationTarget = {
-  type: 'PAGE' | 'USER_REVISION' | 'REVISION';
+  type: 'PAGE' | 'USER_REVISION' | 'REVISION' | 'FORUM_POST';
+  forumPostId?: number;
   pageWikidotId?: number;
   userWikidotId?: number;
   revisionWikidotId?: number;
@@ -13,8 +14,12 @@ export function validId(value: unknown): value is number {
 
 export function parseTarget(input: unknown): ModerationTarget | null {
   if (!input || typeof input !== 'object') return null;
-  if ('forumThreadId' in input || 'threadIds' in input) return null;
-  const { type, pageWikidotId, userWikidotId, revisionWikidotId } = input as ModerationTarget;
+  if ('forumThreadId' in input || 'threadIds' in input || 'floor' in input) return null;
+  const { type, pageWikidotId, userWikidotId, revisionWikidotId, forumPostId } = input as ModerationTarget;
+  if (type === 'FORUM_POST' && validId(forumPostId) && pageWikidotId == null && userWikidotId == null && revisionWikidotId == null) {
+    return { type, forumPostId };
+  }
+  if (forumPostId != null) return null;
   if (type === 'USER_REVISION' && validId(userWikidotId) && pageWikidotId == null && revisionWikidotId == null) {
     return { type, userWikidotId };
   }
@@ -28,6 +33,21 @@ export function parseTarget(input: unknown): ModerationTarget | null {
 // Never return source, edit comments, or individual snapshot IDs.
 export async function inspectTarget(pool: Pool, target: ModerationTarget) {
   const { type, userWikidotId, pageWikidotId, revisionWikidotId } = target;
+  if (type === 'FORUM_POST') {
+    const { rows } = await pool.query(`
+      SELECT p.id AS "postId", p."threadId", p."createdAt", p."isDeleted",
+             left(t.title, 130) AS label, left(p."createdByName", 100) AS author,
+             left(p.title, 130) AS title,
+             left(regexp_replace(left(p."textHtml", 2000), '<[^>]*>', ' ', 'g'), 220) AS excerpt,
+             EXISTS (SELECT 1 FROM "HiddenForumPost" h WHERE h.id = p.id) AS hidden,
+             EXISTS (SELECT 1 FROM "HiddenForumThread" h WHERE h.id = p."threadId") AS "threadHidden",
+             (SELECT COUNT(*)::int FROM "ForumPost" c
+               WHERE c."parentId" = p.id AND c."threadId" = p."threadId" AND NOT c."isDeleted") AS replies
+      FROM "ForumPost" p JOIN "ForumThread" t ON t.id = p."threadId"
+      WHERE p.id = $1
+    `, [target.forumPostId]);
+    return rows[0] ?? null;
+  }
   const result = type === 'USER_REVISION'
     ? await pool.query(`
         SELECT u."displayName" AS label, COUNT(DISTINCT pv."pageId")::int AS pages,
@@ -53,11 +73,11 @@ export async function inspectTarget(pool: Pool, target: ModerationTarget) {
 export async function addRule(pool: Pool, target: ModerationTarget, reason: string, actor: string) {
   const { rows } = await pool.query(`
     INSERT INTO "ContentModerationRule"
-      (type, "pageWikidotId", "userWikidotId", "revisionWikidotId", reason, "createdBy")
-    VALUES ($1, $2, $3, $4, $5, $6)
+      (type, "pageWikidotId", "userWikidotId", "revisionWikidotId", "forumPostId", reason, "createdBy")
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
     ON CONFLICT DO NOTHING RETURNING *
   `, [target.type, target.pageWikidotId ?? null, target.userWikidotId ?? null,
-    target.revisionWikidotId ?? null, reason, actor]);
+    target.revisionWikidotId ?? null, target.forumPostId ?? null, reason, actor]);
   return rows[0] ?? null;
 }
 
@@ -74,7 +94,7 @@ export async function listRules(pool: Pool, state: string, targetId: number | nu
     WITH filtered AS (
       SELECT * FROM "ContentModerationRule"
       WHERE ($1 = 'all' OR ("revokedAt" IS NULL) = ($1 = 'active'))
-        AND ($2::int IS NULL OR $2 IN ("pageWikidotId", "userWikidotId", "revisionWikidotId", "forumThreadId"))
+        AND ($2::int IS NULL OR $2 IN ("pageWikidotId", "userWikidotId", "revisionWikidotId", "forumThreadId", "forumPostId"))
         AND ($5::text IS NULL OR type::text = $5)
     ), page AS (
       SELECT * FROM filtered ORDER BY id DESC LIMIT $3 OFFSET $4
