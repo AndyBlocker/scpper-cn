@@ -104,7 +104,7 @@ export function buildRouter(pool: Pool, redis: RedisClientType | null) {
     guardInternalRoutes,
     internalCollectionOwnerRouter(pool)
   );
-  router.use('/internal', guardInternalRoutes, internalRouter());
+  router.use('/internal', guardInternalRoutes, internalRouter(pool));
   router.use('/', htmlSnippetsRouter);
   router.use(PAGE_IMAGE_ROUTE_PREFIX, pageImagesRouter(pool));
   // Proxy avatar endpoints to avatar-agent service

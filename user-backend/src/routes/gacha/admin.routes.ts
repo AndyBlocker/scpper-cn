@@ -55,6 +55,9 @@ export function registerAdminRoutes(router: Router) {
     try {
       const payload = h.walletAdjustSchema.parse(req.body ?? {});
       if (payload.scope === 'all') {
+        if (payload.delta >= 0) {
+          return res.json({ total: await prisma.gachaWallet.count(), insufficient: 0, requestId: randomUUID() });
+        }
         const [total, insufficient] = await prisma.$transaction([
           prisma.gachaWallet.count(),
           prisma.gachaWallet.count({ where: { balance: { lt: -payload.delta } } })
@@ -68,7 +71,7 @@ export function registerAdminRoutes(router: Router) {
       if (!user) return res.status(404).json({ error: '未找到目标用户' });
       const wallet = await prisma.gachaWallet.findUnique({ where: { userId: user.id }, select: { balance: true } });
       const balance = wallet?.balance ?? INITIAL_WALLET_BALANCE;
-      res.json({ total: 1, requestId: randomUUID(), user, balance, willCreate: !wallet, insufficient: Number(balance + payload.delta < 0) });
+      res.json({ total: 1, requestId: randomUUID(), user, balance, willCreate: !wallet, insufficient: Number(payload.delta < 0 && balance + payload.delta < 0) });
     } catch (error) { next(error); }
   });
 
@@ -79,6 +82,9 @@ export function registerAdminRoutes(router: Router) {
         return;
       }
       const payload = h.walletAdjustSchema.parse(req.body ?? {});
+      if (payload.scope === 'all' ? payload.expectedCount == null : payload.expectedBalance == null) {
+        return res.status(400).json({ error: '请先预览并确认钱包数量或余额' });
+      }
       const adminId = req.authUser.id;
       const scope = h.buildIdempotencyScope(req, adminId);
       const metadataBase: Prisma.JsonObject = {
@@ -102,7 +108,7 @@ export function registerAdminRoutes(router: Router) {
         }
         const result = await h.executeIdempotent(scope, async (tx) => {
           const ensured = await h.ensureWallet(tx, user.id);
-          if (payload.expectedBalance != null && payload.expectedBalance !== ensured.balance) {
+          if (payload.expectedBalance !== ensured.balance) {
             throw Object.assign(new Error('钱包余额已变化，请重新预览'), { status: 409 });
           }
           const wallet = await h.applyWalletDelta(
@@ -120,7 +126,7 @@ export function registerAdminRoutes(router: Router) {
 
       const summary = await h.executeIdempotent(scope, async (tx) => {
         const wallets = await tx.gachaWallet.findMany({ select: { id: true, userId: true, balance: true } });
-        if (payload.expectedCount != null && payload.expectedCount !== wallets.length) {
+        if (payload.expectedCount !== wallets.length) {
           throw Object.assign(new Error('钱包数量已变化，请重新预览'), { status: 409 });
         }
         if (wallets.length === 0) {
@@ -695,38 +701,42 @@ export function registerAdminRoutes(router: Router) {
         where.AND = andConditions;
       }
 
-      const cards = await prisma.gachaCardDefinition.findMany({
-        where,
-        select: { id: true, weight: true },
-        orderBy: { id: 'asc' }
-      });
-      // Retired variants have zero weight. Rounding them up would return them to the draw pool.
-      const updates = cards
-        .filter(card => card.weight > 0)
-        .map((card) => {
-          const currentWeight = card.weight ?? h.DEFAULT_CARD_WEIGHT;
-          let target = payload.setWeight ?? currentWeight;
-          if (payload.multiplier) {
-            target = Math.round(target * payload.multiplier);
-          }
-          target = Math.max(1, Math.min(1000, target));
-          if (target === currentWeight) return null;
-          return { id: card.id, weight: target };
-        })
-        .filter((entry): entry is { id: string; weight: number } => entry !== null);
+      const plan = async (db: Prisma.TransactionClient) => {
+        const cards = await db.gachaCardDefinition.findMany({
+          where,
+          select: { id: true, weight: true },
+          orderBy: { id: 'asc' }
+        });
+        // Retired variants have zero weight. Rounding them up would return them to the draw pool.
+        const updates = cards
+          .filter(card => card.weight > 0)
+          .map((card) => {
+            const currentWeight = card.weight ?? h.DEFAULT_CARD_WEIGHT;
+            let target = payload.setWeight ?? currentWeight;
+            if (payload.multiplier) {
+              target = Math.round(target * payload.multiplier);
+            }
+            target = Math.max(1, Math.min(1000, target));
+            if (target === currentWeight) return null;
+            return { id: card.id, weight: target };
+          })
+          .filter((entry): entry is { id: string; weight: number } => entry !== null);
 
-      const selection = createHash('sha256').update(JSON.stringify([cards, updates])).digest('hex');
+        const selection = createHash('sha256').update(JSON.stringify([cards, updates])).digest('hex');
+        return { cards, updates, selection };
+      };
       if (payload.preview) {
+        const { cards, updates, selection } = await plan(prisma);
         return res.json({ ok: true, matched: cards.length, updated: updates.length, retired: cards.filter(card => card.weight <= 0).length, selection });
       }
-      if (!payload.selection || selection !== payload.selection) {
-        return res.status(409).json({ error: '卡片范围或权重发生变化，请重新预览' });
-      }
-      if (!updates.length) return res.json({ ok: true, matched: cards.length, updated: 0 });
-      // Commit the reviewed set together, or roll back if an editor changed a weight.
-      const byId = new Map(cards.map(card => [card.id, card.weight]));
-      const changes = updates.map((entry) => ({ ...entry, previous: byId.get(entry.id) }));
-      await prisma.$transaction(async tx => {
+      if (!payload.selection) return res.status(409).json({ error: '请先预览权重调整' });
+      const result = await h.runSerializableTransaction(async tx => {
+        const { cards, updates, selection } = await plan(tx);
+        if (selection !== payload.selection) throw new Error('stale_weights');
+        if (!updates.length) return { matched: cards.length, updated: 0 };
+        // Commit the reviewed set together, or roll back if an editor changed a weight.
+        const byId = new Map(cards.map(card => [card.id, card.weight]));
+        const changes = updates.map((entry) => ({ ...entry, previous: byId.get(entry.id) }));
         const changed = await tx.$executeRaw`
           UPDATE "GachaCardDefinition" AS c
           SET weight = x.weight, "updatedAt" = NOW()
@@ -734,12 +744,14 @@ export function registerAdminRoutes(router: Router) {
           WHERE c.id = x.id AND c.weight = x.previous AND c."poolId" = ${h.PERMANENT_POOL_ID}
         `;
         if (changed !== changes.length) throw new Error('stale_weights');
-      });
-      h.invalidateDrawPoolCache();
-      res.json({ ok: true, matched: cards.length, updated: changes.length });
+        return { matched: cards.length, updated: changed };
+      }, 'admin-card-weights');
+      if (result.updated) h.invalidateDrawPoolCache();
+      res.json({ ok: true, ...result });
     } catch (error) {
-      if (error instanceof Error && error.message === 'stale_weights') {
-        return res.status(409).json({ error: '权重已变化，请重新预览' });
+      if ((error instanceof Error && error.message === 'stale_weights')
+        || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034')) {
+        return res.status(409).json({ error: '卡片范围或权重发生变化，请重新预览' });
       }
       next(error);
     }

@@ -51,7 +51,7 @@
           <label class="ad-field">Wikidot 页面 ID<input v-model="card.wikidotId" class="ad-input" type="number" min="1" max="2147483647"></label>
           <label class="ad-field">站内页面 ID<input v-model="card.pageId" class="ad-input" type="number" min="1" max="2147483647"></label>
         </div>
-        <label class="ad-field">图片链接<input v-model.trim="card.imageUrl" class="ad-input" placeholder="https://…" type="url"></label>
+        <label class="ad-field">图片链接<input v-model.trim="card.imageUrl" class="ad-input" placeholder="https://… 或 /page-images/123" inputmode="url"></label>
       </form>
       <template v-else>
         <p class="ad-msg">作用范围 {{ summary || '常驻卡池全部卡片' }}</p>

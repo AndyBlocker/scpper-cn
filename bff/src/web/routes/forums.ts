@@ -285,7 +285,7 @@ export function forumsRouter(pool: Pool, redis: RedisClientType | null) {
               AND (
                 t."pageId" = $1
                 OR (
-                  t."categoryId" = $2
+                  t."pageId" IS NULL AND t."categoryId" = $2
                   AND LOWER(BTRIM(t.title)) = ANY($3::text[])
                 )
               )

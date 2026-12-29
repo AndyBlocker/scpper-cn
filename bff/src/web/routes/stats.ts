@@ -262,11 +262,11 @@ export function statsRouter(pool: Pool, redis: RedisClientType | null) {
 				lastUpdated: string | Date;
 			}>;
 
-			// 2) Load all used SCP-CN numbers
+			// Occupancy includes moderated live articles. Only free numbers leave this handler.
 			const usedSql = `
 				SELECT p."currentUrl" AS url
-				FROM "PublicPage" p
-				JOIN "PublicPageVersion" pv ON p.id = pv."pageId"
+				FROM "Page" p
+				JOIN "PageVersion" pv ON p.id = pv."pageId"
 				WHERE pv."validTo" IS NULL 
 				  AND pv."isDeleted" = false
 				  AND p."currentUrl" ~ '/scp-cn-[0-9]{3,4}($|/)'

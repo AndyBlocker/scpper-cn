@@ -156,6 +156,7 @@ const flatPosts = computed(() => {
     // Children: sort chronologically (asc) so replies read naturally
     const sortChildrenAsc = (node: TreeNode) => {
       node.children.sort((a, b) => {
+        if (a.post.floor != null && b.post.floor != null) return a.post.floor - b.post.floor
         const ta = a.post.createdAt ? new Date(a.post.createdAt).getTime() : 0
         const tb = b.post.createdAt ? new Date(b.post.createdAt).getTime() : 0
         return ta - tb

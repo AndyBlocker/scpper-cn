@@ -746,11 +746,7 @@ export function pagesRouter(pool: Pool, redis: RedisClientType | null) {
           "updatedAt"
         FROM "PageReference"
         WHERE "pageVersionId" = $1
-          AND NOT EXISTS (
-            SELECT 1 FROM "HiddenPage" h
-            WHERE trim(both '/' from "targetPath") = split_part(h."currentUrl", '/', 4)
-              AND NOT EXISTS (SELECT 1 FROM "PublicPage" p WHERE p."currentUrl" = h."currentUrl" AND NOT p."isDeleted")
-          )
+          AND moderation_slug("targetPath") NOT IN (SELECT slug FROM "HiddenPageAlias")
         ORDER BY "occurrence" DESC, "targetPath" ASC, "targetFragment" ASC NULLS FIRST, id ASC
       `;
 

@@ -1229,7 +1229,10 @@ export const cardCreateSchema = z.object({
   rewardTokens: z.number().int().nonnegative().max(10000).optional(),
   wikidotId: z.number().int().positive().optional(),
   pageId: z.number().int().positive().optional(),
-  imageUrl: z.string().url().optional()
+  imageUrl: z.union([
+    z.string().url().regex(/^https?:\/\//i),
+    z.string().regex(/^\/page-images\/[1-9]\d*$/)
+  ]).optional()
 });
 
 export const cardUpdateSchema = cardCreateSchema.partial().extend({
@@ -5193,6 +5196,32 @@ export function writeAuthorCardSearchCache(key: string, cardIds: string[]) {
     expiresAt: Date.now() + AUTHOR_SEARCH_CACHE_TTL_MS,
     cardIds
   });
+}
+
+const hiddenPagesSchema = z.object({
+  items: z.array(z.object({ id: z.number().int().positive(), wikidotId: z.number().int().positive() }))
+});
+
+// Missing policy must not silently turn a title search into an unfiltered one.
+export async function publicCardFilter(): Promise<Prisma.GachaCardDefinitionWhereInput | null> {
+  try {
+    const response = await fetch(`${BFF_BASE_URL}/internal/gacha-hidden-pages`, {
+      headers: { 'x-internal-key': BFF_INTERNAL_KEY },
+      signal: AbortSignal.timeout(BFF_INTERNAL_FETCH_TIMEOUT_MS),
+      redirect: 'error'
+    });
+    if (!response.ok) return null;
+    const { items } = hiddenPagesSchema.parse(await response.json());
+    if (!items.length) return {};
+    return {
+      AND: [
+        { OR: [{ pageId: null }, { pageId: { notIn: items.map(p => p.id) } }] },
+        { OR: [{ wikidotId: null }, { wikidotId: { notIn: items.map(p => p.wikidotId) } }] }
+      ]
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type BffAuthorPageLookupPayload = {

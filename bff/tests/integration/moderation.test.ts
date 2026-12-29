@@ -9,7 +9,7 @@ import { tagsRouter } from '../../src/web/routes/tags';
 import { pagesRouter } from '../../src/web/routes/pages';
 import { searchRouter } from '../../src/web/routes/search';
 import { usersRouter } from '../../src/web/routes/users';
-import { extendStatsRouter } from '../../src/web/routes/stats';
+import { extendStatsRouter, statsRouter } from '../../src/web/routes/stats';
 import { contentVisibility } from '../../src/web/utils/contentVisibility';
 
 // Run only against a dedicated empty schema with the migration and PGroonga.
@@ -84,6 +84,7 @@ suite('content moderation on PostgreSQL', () => {
     app.use('/search', searchRouter(pool, redis));
     app.use('/users', usersRouter(pool, redis));
     app.use('/stats', extendStatsRouter(pool, redis));
+    app.use('/stats', statsRouter(pool, redis));
   });
 
   afterAll(async () => {
@@ -150,6 +151,73 @@ suite('content moderation on PostgreSQL', () => {
     expect((await get('/users/22001/revisions')).body.total).toBe(2);
     expect((await get(admin + '?state=revoked&targetId=22001')).body.items[0]).toMatchObject({ revokedBy: 'operator' });
     expect((await client.query('SELECT COUNT(*)::int AS n FROM "Revision"')).rows[0].n).toBe(5);
+  });
+
+  test('unlinked and moved historical bodies stay hidden until the edit is restored', async () => {
+    await client.query('SAVEPOINT rollover');
+    try {
+      await client.query(`
+        UPDATE "SourceVersion" SET "revisionId" = NULL, "revisionNumber" = NULL WHERE id = 401;
+        INSERT INTO "PageVersion" (id,"pageId","wikidotId",title,source,"validFrom","validTo","updatedAt")
+        VALUES (106,12,11002,'before rollover','private source',now()-interval '4 days',now()-interval '3 days',now());
+      `);
+      const rule = (await post('', revision).expect(201)).body;
+      expect((await client.query('SELECT id FROM "PublicSourceVersion" ORDER BY id')).rows).toEqual([{ id: 403 }]);
+      await get('/pages/11002/versions/103/source').expect(404);
+      await get('/pages/11002/versions/106/source').expect(404);
+      await get('/pages/11002/versions/104/source').expect(200);
+      await client.query('UPDATE "SourceVersion" SET "pageVersionId" = 104, "isLatest" = false WHERE id = 401');
+      await get('/pages/11002/versions/103/source').expect(404);
+      const list = await get('/pages/11002/versions?includeSource=true').expect(200);
+      expect(list.text).not.toMatch(/private source|"old"/);
+      expect(list.text).toContain('current');
+      await revoke(rule.id);
+      await get('/pages/11002/versions/103/source').expect(200);
+      await get('/pages/11002/versions/106/source').expect(200);
+    } finally {
+      await client.query('ROLLBACK TO SAVEPOINT rollover');
+    }
+  });
+
+  test('a moderated live page still occupies its series number', async () => {
+    await client.query('SAVEPOINT occupancy');
+    try {
+      await client.query(`
+        UPDATE "Page" SET "currentUrl" = 'https://example.invalid/scp-cn-123' WHERE id = 13;
+        UPDATE "PageVersion" SET tags = ARRAY['原创'] WHERE id = 105;
+      `);
+      await post('', { ...page, pageWikidotId: 11003 }).expect(201);
+      const { body } = await get('/stats/series/availability').expect(200);
+      expect(body[0].freeNumbers).not.toContain(123);
+      expect(body[0].freeNumbers).toContain(124);
+    } finally {
+      await client.query('ROLLBACK TO SAVEPOINT occupancy');
+    }
+  });
+
+  test('unlinked discussions and old reference aliases respect a new public owner', async () => {
+    await client.query('SAVEPOINT aliases');
+    try {
+      await client.query(`
+        UPDATE "Page" SET "urlHistory" = ARRAY['https://example.invalid/Old-Slug/#top', 'http://example.invalid/fixture-ok/'] WHERE id = 11;
+        UPDATE "Page" SET "currentUrl" = 'https://example.invalid/fixture-ok' WHERE id = 13;
+        INSERT INTO "PageReference" ("pageVersionId","linkType","targetPath","updatedAt")
+        VALUES (104,'link','/OLD-slug/',now()), (104,'link','fixture-ok',now());
+        INSERT INTO "ForumCategory" (id,title,"updatedAt") VALUES (675245,'Discussions',now());
+        INSERT INTO "ForumThread" (id,"categoryId",title,"updatedFieldAt")
+        VALUES (45,675245,' Old-Slug ',now()), (46,675245,'fixture-ok',now());
+      `);
+      const rule = (await post('', page).expect(201)).body;
+      await get('/forums/threads/45').expect(404);
+      await get('/forums/threads/46').expect(200);
+      const refs = (await get('/pages/11002/references').expect(200)).body.references;
+      expect(refs.map((r: { targetPath: string }) => r.targetPath)).toEqual(['fixture-ok']);
+      await revoke(rule.id);
+      await get('/forums/threads/45').expect(200);
+      expect((await get('/pages/11002/references').expect(200)).body.references).toHaveLength(2);
+    } finally {
+      await client.query('ROLLBACK TO SAVEPOINT aliases');
+    }
   });
 
   test('page rules cover linked discussions, graph edges, tag samples and existing notifications', async () => {

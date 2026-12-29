@@ -387,7 +387,10 @@ export function useGachaAdminApi(core: GachaCoreContext) {
   }
 
   async function adjustWalletTokens(payload: {
-    scope?: 'user' | 'all'
+    requestId: string
+    expectedCount?: number
+    expectedBalance?: number
+    scope: 'user' | 'all'
     userId?: string
     email?: string
     delta: number
@@ -397,7 +400,9 @@ export function useGachaAdminApi(core: GachaCoreContext) {
   }) {
     try {
       const body: Record<string, any> = {
-        scope: payload.scope ?? 'user',
+        scope: payload.scope,
+        expectedCount: payload.expectedCount,
+        expectedBalance: payload.expectedBalance,
         delta: payload.delta,
         allowNegative: payload.allowNegative
       }
@@ -407,7 +412,7 @@ export function useGachaAdminApi(core: GachaCoreContext) {
       if (payload.message) body.message = payload.message
       const res = await $bff<ApiResponse<{ wallet?: Wallet; updated?: number }>>('/gacha/admin/wallets/adjust', {
         method: 'POST',
-        headers: { 'x-idempotency-key': core.createIdempotencyKey('admin-wallet') },
+        headers: { 'x-idempotency-key': payload.requestId },
         retry: 0,
         body
       })
@@ -426,6 +431,8 @@ export function useGachaAdminApi(core: GachaCoreContext) {
   }
 
   async function adjustWallet(payload: {
+    requestId: string
+    expectedBalance: number
     userId?: string
     email?: string
     delta: number
@@ -437,6 +444,8 @@ export function useGachaAdminApi(core: GachaCoreContext) {
   }
 
   async function adjustAllWallets(payload: {
+    requestId: string
+    expectedCount: number
     delta: number
     reason?: string
     message?: string

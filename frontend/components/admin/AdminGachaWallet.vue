@@ -29,11 +29,11 @@
       <p v-if="preview.balance != null">余额将由 {{ preview.balance }} 变为 {{ preview.balance + Number(form.delta) }}。</p>
       <p v-else>总变动额 {{ (preview.total * Number(form.delta)).toLocaleString() }} Token</p>
       <p class="ad-msg">操作原因 {{ form.reason }}</p>
-      <p v-if="preview.insufficient" class="ad-msg bad">调整后有 {{ preview.insufficient }} 个钱包余额为负。{{ form.allowNegative ? '你已允许负余额。' : '请取消并检查扣减额。' }}</p>
+      <p v-if="Number(form.delta) < 0 && preview.insufficient" class="ad-msg bad">调整后有 {{ preview.insufficient }} 个钱包余额为负。{{ form.allowNegative ? '你已允许负余额。' : '请取消并检查扣减额。' }}</p>
       <label v-if="all" class="ad-field">输入“全部钱包”确认范围<input v-model="confirmText" class="ad-input" autocomplete="off"></label>
       <template #footer>
         <button class="ad-btn" :disabled="busy" @click="cancel">取消</button>
-        <button class="ad-btn danger" :disabled="busy || !preview.total || (!!preview.insufficient && !form.allowNegative) || (all && confirmText !== '全部钱包')" @click="apply">确认调整</button>
+        <button class="ad-btn danger" :disabled="busy || !preview.total || (Number(form.delta) < 0 && !!preview.insufficient && !form.allowNegative) || (all && confirmText !== '全部钱包')" @click="apply">确认调整</button>
       </template>
     </AdminDialog>
   </section>
