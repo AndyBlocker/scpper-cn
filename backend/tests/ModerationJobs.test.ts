@@ -42,8 +42,13 @@ test('moderation cancels queued deliveries and cannot synthesize new edits', { s
       assert.equal((await scan()).lastObserved, 1);
       assert.equal(await tx.pageMetricAlert.count({ where: { watchId: watch.id } }), 0);
 
+      await tx.$executeRaw`INSERT INTO "User" (id,"wikidotId","displayName") VALUES (94,94001,'new editor')`;
+      await tx.$executeRaw`INSERT INTO "ContentModerationRule" (type,"userWikidotId",reason,"createdBy")
+        VALUES ('USER_REVISION',94001,'test','jobs-fixture')`;
+      await restore();
+      await scan();
       await tx.$executeRaw`INSERT INTO "Revision" (id,"pageVersionId","userId","wikidotId",timestamp,type)
-        VALUES (86,82,84,86001,now(),'SOURCE_CHANGED')`;
+        VALUES (86,82,94,86001,now(),'SOURCE_CHANGED')`;
       assert.equal((await scan()).lastObserved, 2);
       const alert = await tx.pageMetricAlert.findFirstOrThrow({ where: { watchId: watch.id } });
       assert.equal(alert.diffValue, 1);
@@ -66,6 +71,26 @@ test('moderation cancels queued deliveries and cannot synthesize new edits', { s
       assert.deepEqual(await findSuppressedDedupeKeys(db, keys), new Set(keys.filter(key => key !== 'fia:90')));
       await tx.$executeRaw`UPDATE "ForumInteractionAlert" SET "acknowledgedAt" = now() WHERE id = 90`;
       assert.deepEqual(await findSuppressedDedupeKeys(db, keys), new Set(keys));
+      // Simulate a preference write between loading the watch and saving its baseline.
+      await restore();
+      await tx.pageMetricWatch.update({ where: { id: watch.id }, data: { lastObserved: null } });
+      const race = new PageMetricMonitorJob({
+        $queryRaw: db.$queryRaw.bind(db),
+        pageMetricWatch: {
+          findMany: async () => {
+            const original = await tx.pageMetricWatch.findMany({ where: { id: watch.id } });
+            await tx.pageMetricWatch.update({
+              where: { id: watch.id }, data: { config: { revisionFilter: 'NON_OWNER' }, lastObserved: null }
+            });
+            return original;
+          },
+          updateMany: tx.pageMetricWatch.updateMany.bind(tx.pageMetricWatch)
+        }
+      } as unknown as PrismaClient);
+      await race.processRevisionChanges([81]);
+      const saved = await tx.pageMetricWatch.findUniqueOrThrow({ where: { id: watch.id } });
+      assert.deepEqual(saved.config, { revisionFilter: 'NON_OWNER' });
+      assert.equal(saved.lastObserved, null);
       throw rollback;
     }, { timeout: 15000 });
     assert.fail('expected a rolled-back fixture');

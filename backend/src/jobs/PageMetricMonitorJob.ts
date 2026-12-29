@@ -743,6 +743,7 @@ export class PageMetricMonitorJob {
           pageId: true,
           userId: true,
           lastObserved: true,
+          updatedAt: true,
           config: true
         }
       });
@@ -755,32 +756,33 @@ export class PageMetricMonitorJob {
       const pageIdArray = Prisma.sql`ARRAY[${Prisma.join(pageIdChunk.map(id => Prisma.sql`${id}`))}]::int[]`;
 
       // Read page visibility, policy changes and counts from the same snapshot.
-      // The revision importer may move rows between snapshots, so count each
-      // applicable rule once per page, including revocations between two scans.
+      // Only active rules define the baseline. An editor's first edit must
+      // not reintroduce an old, already-revoked user rule on a different page.
       const revisionRows = await this.prisma.$queryRaw<Array<{
         pageId: number;
         userId: number | null;
         count: number;
-        policyVersion: number;
+        policyVersion: string;
       }>>(Prisma.sql`
         WITH pages AS (
           SELECT id, "wikidotId" FROM "PublicPage" WHERE id = ANY(${pageIdArray})
         ), policy AS (
-          SELECT p.id, m.id AS rule, (m."revokedAt" IS NOT NULL)::int AS revoked
+          SELECT p.id, m.id AS rule
           FROM pages p JOIN "ContentModerationRule" m ON m."pageWikidotId" = p."wikidotId"
+          WHERE m.type = 'REVISION' AND m."revokedAt" IS NULL
           UNION
-          SELECT p.id, m.id, (m."revokedAt" IS NOT NULL)::int
+          SELECT p.id, m.id
           FROM "ContentModerationRule" m
           JOIN "User" u ON u."wikidotId" = m."userWikidotId"
           JOIN "Revision" r ON r."userId" = u.id
           JOIN "PageVersion" pv ON pv.id = r."pageVersionId"
           JOIN pages p ON p.id = pv."pageId"
-          WHERE m.type = 'USER_REVISION'
+          WHERE m.type = 'USER_REVISION' AND m."revokedAt" IS NULL
         ), versions AS (
-          SELECT id, SUM(1 + revoked)::int AS version FROM policy GROUP BY id
+          SELECT id, string_agg(rule::text, ',' ORDER BY rule) AS version FROM policy GROUP BY id
         )
         SELECT p.id AS "pageId", r."userId", COUNT(r.id)::int AS "count",
-               COALESCE(v.version, 0) AS "policyVersion"
+               COALESCE(v.version, '') AS "policyVersion"
         FROM pages p
         LEFT JOIN versions v ON v.id = p.id
         LEFT JOIN "PageVersion" pv ON pv."pageId" = p.id AND pv."validTo" IS NULL AND NOT pv."isDeleted"
@@ -833,7 +835,7 @@ export class PageMetricMonitorJob {
       }
 
       const alerts: Array<{ watchId: number; pageId: number; prevValue: number | null; newValue: number | null; diffValue: number | null }> = [];
-      const updates: Array<{ id: number; value: number; config?: Prisma.JsonObject }> = [];
+      const updates: Array<{ watch: typeof watches[number]; value: number; config?: Prisma.JsonObject }> = [];
 
       for (const watch of watches) {
         const policyVersion = versions.get(watch.pageId);
@@ -865,8 +867,8 @@ export class PageMetricMonitorJob {
           relevant = Math.max(0, relevant - attributionCount);
         }
 
-        if (watch.lastObserved === null || (config.revisionPolicyVersion ?? 0) !== policyVersion) {
-          updates.push({ id: watch.id, value: relevant, config: { ...config, revisionPolicyVersion: policyVersion } });
+        if (watch.lastObserved === null || (config.revisionPolicyVersion ?? '') !== policyVersion) {
+          updates.push({ watch, value: relevant, config: { ...config, revisionPolicyVersion: policyVersion } });
           continue;
         }
 
@@ -883,7 +885,7 @@ export class PageMetricMonitorJob {
         }
 
         if (diff !== 0) {
-          updates.push({ id: watch.id, value: relevant });
+          updates.push({ watch, value: relevant });
         }
       }
 
@@ -948,10 +950,15 @@ export class PageMetricMonitorJob {
         Logger.info(`[metric-monitor] Created ${toCreate.length} and updated ${toUpdate.length} revision alerts.`);
       }
 
-      for (const update of updates) {
-        await this.prisma.pageMetricWatch.update({
-          where: { id: update.id },
-          data: { lastObserved: update.value, config: update.config }
+      for (const { watch, value, config } of updates) {
+        // A preference change clears lastObserved. Never replace that reset
+        // or its new filters with a baseline calculated from a stale snapshot.
+        await this.prisma.pageMetricWatch.updateMany({
+          where: {
+            id: watch.id, updatedAt: watch.updatedAt,
+            config: { equals: watch.config ?? Prisma.AnyNull }
+          },
+          data: { lastObserved: value, config }
         });
       }
     }
